@@ -1,9 +1,33 @@
 # Changelog
 
+## [0.1.11] - 2026-12-05
+
+正式版本发布，汇总自 `0.1.9` 以来的全部预发布变更（`0.1.10-alpha*` / `0.1.11-alpha*`，详见下方各 Unreleased 条目）。
+
+### Highlights
+- 默认 CTP 版本升级为 **v6.7.13**，并支持 macOS（framework 预编译库）
+- 新增 `mini_v1_7_5`、`sopt_v3_7_5` feature 及对应 SDK
+- 新增 `examples/trader` 交易端示例
+- 修复 `MdApi` / `TraderApi` 在显式 `release()` 后 `Drop` 触碰悬垂 `api_ptr` 的问题
+
+### Changed
+- 依赖升级：`libloading` 0.9、`memchr` 2.8、`roxmltree` 0.21、`clang` 2.1、`clang-sys` 1.9、`regex` 1.13
+- 版本号升级至 **0.1.11**
+
+### Removed
+- 移除 `ctp_v6_7_8` / `ctp_v6_7_9` / `mini_v1_6_9` feature 及对应 SDK 资产
+- 默认 feature 不再包含 `dynlib`（由各版本 feature 自动启用）
+
+
 ## [Unreleased] - 2026-08-08
 
 ### Added
-- 添加 CTP v6.7.13 macOS SDK（`v6.7.13_MacOS_20260729`，含 framework 预编译库），`build.rs` 移除 `ctp_v6_7_13` 的 macOS panic 并新增对应路径分支
+- 添加 CTP v6.7.13 macOS SDK（`v6.7.13_MacOS_20260529`，含 framework 预编译库），`build.rs` 移除 `ctp_v6_7_13` 的 macOS panic 并新增对应路径分支
+- 新增 `examples/trader` 交易端示例（含 README 与 `.env.sample`）
+
+### Fixed
+- `MdApi` / `TraderApi` 的 `Drop` 在已显式调用 `release()` 后跳过 `RegisterSpi(null)` 与 `Release`，避免访问悬垂 `api_ptr`
+- 修正 v6.7.13 macOS SDK 目录名（`v6.7.13_MacOS_20260729` → `v6.7.13_MacOS_20260529`）
 
 ### Changed
 - 默认 feature 调整为 `["v1alpha1", "ctp_v6_7_13"]`，默认 CTP 版本抬高到 v6.7.13

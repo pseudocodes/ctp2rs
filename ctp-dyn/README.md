@@ -58,7 +58,7 @@ ctp2rs = { version = "0.1", default-features = false, features = ["v1alpha1", "c
 或者
 ```toml
 [dependencies]
-ctp2rs = { version = "0.1.10-alpha3", default-features = false, features = ["v1alpha1", "ctp_v6_7_11"] }
+ctp2rs = { version = "0.1.11", default-features = false, features = ["v1alpha1", "ctp_v6_7_11"] }
 ```
 
 
