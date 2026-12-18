@@ -27,7 +27,7 @@ ctp2rs 是上海期货信息技术公司 CTP/CTP-Mini/CTP-Sopt 接口的 Rust �
 ctp2rs/
 ├── ctp-dyn/          # 核心 crate（发布名 ctp2rs）
 │   ├── build.rs      # 编译期代码生成入口
-│   ├── codegen/      # codegen 模块（parser、stream、errors、setting）
+│   ├── codegen/      # 纯 Rust 头文件解析、FFI 绑定与 API/SPI 生成
 │   ├── api/          # 各版本 CTP/Mini/Sopt 的 C++ 头文件和预编译动态库
 │   └── src/
 │       ├── ffi.rs    # 公共 FFI 工具（GB18030 编解码、字符串转换等）
@@ -37,79 +37,82 @@ ctp2rs/
 │           └── generated/   # ⚠️ 仅供展示，不参与实际编译
 ├── ctp-vt/           # 空占位 crate，暂无实现，可忽略
 ├── examples/         # 使用示例（多个独立 crate）
-│   ├── channel/      # 基于 channel 的行情/交易示例
-│   ├── insecure/     # 非安全连接示例
-│   ├── localctp/     # LocalCTP 本地模拟示例
+│   ├── channel/      # 基于 channel 的行情示例
+│   ├── insecure/     # 跨版本动态加载实验（Linux）
+│   ├── localctp/     # LocalCTP 本地模拟示例（仅 Linux 和 macOS）
 │   ├── openctp/      # OpenCTP 开放平台示例
+│   ├── trader/       # 交易端示例
 │   └── tts_sopt/     # TTS 股票期权示例
 └── Cargo.toml        # workspace 根配置
 ```
 
-## 代码生成机制（关键）
+## 代码生成机制
 
-**所有 CTP 接口的 Rust 绑定代码都由 `build.rs` 在编译期生成，不在源码树中。**
+`ctp-dyn/build.rs` 在编译期调用 `ctp-dyn/codegen/` 中的纯 Rust 代码生成器。构建绑定无需安装 LLVM 或 libclang。运行时仍需提供与所选 SDK 和平台匹配的动态库。
 
-- 生成产物路径：`target/<target-triple>/<profile>/build/ctp2rs-<hash>/out/`
-- `build.rs` 使用 `libclang` 解析 C++ 头文件，通过 `codegen/` 模块生成 Rust wrapper，同时用 `bindgen` 生成 FFI bindings
-- `v1alpha1/mod.rs` 通过 `include!()` 宏引入生成文件
-- 生成文件清单：`bindings.rs`、`mdapi.rs`、`mdspi.rs`、`traderapi.rs`、`traderspi.rs`、`event.rs`、`stream.rs`、`mod.rs`
+1. `build.rs` 通过 `get_sdk_path()` 选择 SDK 目录。有效的 `CTP_API_INCLUDE_DIR` 可覆盖该路径，使用自定义头文件时仍需选择匹配的 feature。
+2. `codegen/mod.rs` 的 `parse_sdk_dir()` 从 `ThostFtdcMdApi.h` 和 `ThostFtdcTraderApi.h` 开始解析。`encoding.rs` 自动识别 UTF-8 和 GB18030，`preproc.rs` 处理包含文件和条件宏。
+3. `lexer.rs`、`cpp_parser.rs` 和 `expr.rs` 解析声明与表达式，构造 `ir.rs` 定义的 `SdkIr`。
+4. `bindings.rs` 从 `SdkIr` 生成 FFI 类型和虚表。`parser.rs` 提取 API/SPI 方法及参数信息，`generator.rs` 生成 Rust 封装。
+5. `errors.rs` 和 `naming.rs` 根据可选的 `error.xml` 生成错误码及模块声明。
+
+生成文件位于 Cargo 的 `OUT_DIR`。`ctp-dyn/src/v1alpha1/mod.rs` 通过 `include!()` 引入下列文件。查看实际生成路径可用 `cargo build -p ctp2rs --message-format=json`，查找对应的 `build-script-executed` 消息中的 `out_dir`。
+
+| 生成文件 | 内容 |
+| --- | --- |
+| `bindings.rs` | 常量、枚举、类型别名、`#[repr(C)]` 结构体和虚表 |
+| `mdapi.rs`、`traderapi.rs` | `MdApi` 和 `TraderApi` 的请求方法 |
+| `mdspi.rs`、`traderspi.rs` | `MdSpi` 和 `TraderSpi` 回调及 FFI 桥接 |
+| `mod.rs`、可选的 `error.rs` | 生成模块的入口及 `CtpError` 错误码 |
+
+需要将 SPI 回调转换为事件时，参考 `examples/channel` 或 `examples/localctp` 中的通道实现。
 
 ## 版本与 Feature Flag
 
-通过 Cargo feature 选择 CTP 版本：`ctp_v6_7_2`、`ctp_v6_7_7`、`ctp_v6_7_11`、`ctp_v6_7_13`（默认）、`mini_v1_7_0`、`mini_v1_7_5`、`sopt_v3_7_3`、`sopt_v3_7_5`。
-
-不同版本/平台下生成的接口数量和参数签名各有差异。`build.rs` 中的 `get_sdk_path()` 根据 feature + 目标平台选择对应的 SDK 路径。
+- 默认启用 `v1alpha1` 和 `ctp_v6_7_13`。关闭默认 feature 时，显式选择 API 层和一个 SDK 版本。只选择 API 层时会回退到 CTP v6.7.7。
+- CTP 支持 `ctp_v6_7_2`、`ctp_v6_7_7`、`ctp_v6_7_13` 和 `ctp_v6_7_16`。后两者启用 `union`，调用 `create_api` 时需要额外的生产模式参数。
+- `ctp_v6_7_16` 仅支持 Windows 和 Linux x86_64，优先于默认的 `ctp_v6_7_13`。两个版本的交易虚表顺序不同，运行时加载的动态库必须与绑定版本一致。
+- Mini 支持 `mini_v1_7_0` 和 `mini_v1_7_5`，Sopt 支持 `sopt_v3_7_3` 和 `sopt_v3_7_5`。各版本的平台支持情况见 `ctp-dyn/README.md`。
+- 根目录默认构建 `ctp2rs`。示例使用不同 SDK，请用 `-p` 逐个构建。`--workspace` 会合并互不兼容的 SDK feature。
 
 ## 编码约定
 
-- Rust 标准 `snake_case` 命名
-- FFI unsafe 代码集中在 `ffi.rs` 和 codegen 生成的代码中，手写代码通过 safe wrapper 暴露接口
-- 字符串编码统一使用 `ffi.rs` 中的 GB18030 工具函数
-- 优先查阅 `examples/` 了解使用模式
-
-## 测试与验证
-
-- `cargo build -p ctp2rs` — 验证默认版本编译通过
-- `cargo build -p ctp2rs --features ctp_v6_7_11 --no-default-features` — 交叉验证其他版本
-- 运行示例需要连接 CTP 前置服务器，本地无法直接跑集成测试
-- codegen 变更后建议对比 `OUT_DIR` 下生成文件的 diff
-- 构建依赖 `libclang`，请确保系统已安装 LLVM/Clang
+- 手写 Rust 代码使用标准 `snake_case` 命名。
+- 将必要的 FFI unsafe 操作集中在 `ffi.rs` 和生成的代码中，手写接口优先提供安全封装。
+- 运行时字符串转换使用 `ffi.rs` 的 GB18030 工具函数。构建期读取头文件和 XML 使用 `codegen/encoding.rs`。
+- README 中的行情示例保留各平台的动态库路径和直接调用 `MdApi::create_api` 的方式。
 
 ## 常见任务路径
 
 | 任务 | 起点 |
-|------|------|
-| 修改 API wrapper 行为 | `codegen/stream.rs` 或 `codegen/setting.rs` |
-| 添加新 CTP 版本支持 | `api/` 添加头文件和库 → `build.rs` 更新 `get_sdk_path()` → `Cargo.toml` 添加 feature |
-| 修改 FFI 字符串处理 | `ctp-dyn/src/ffi.rs` |
-| 添加使用示例 | `examples/` 下新建 crate，参考 `channel/` 结构 |
-| 修改 codegen 解析逻辑 | `codegen/parser.rs` |
-| 修改错误码生成 | `codegen/errors.rs` |
+| --- | --- |
+| 修改预处理、C++ 解析或中间表示 | `ctp-dyn/codegen/preproc.rs`、`cpp_parser.rs`、`ir.rs` |
+| 修改 FFI 布局或虚表 | `ctp-dyn/codegen/bindings.rs` |
+| 修改 API/SPI 参数映射或生成逻辑 | `ctp-dyn/codegen/parser.rs`、`generator.rs` |
+| 修改动态库加载、实例创建或释放 | `ctp-dyn/src/v1alpha1/builder.rs` |
+| 修改运行时字符串处理 | `ctp-dyn/src/ffi.rs` |
+| 修改错误码生成 | `ctp-dyn/codegen/errors.rs`、`naming.rs` |
+| 调整 SDK 支持范围 | 核对 `ctp-dyn/Cargo.toml`、`build.rs`、示例的 feature 转发和平台分支，同步 README 和 CHANGELOG |
+| 添加示例 | 参考 `examples/channel` 的独立 crate 结构 |
 
-## 生成代码概览
-
-> 以下为 ctp_v6_7_2 版本的结构概览，实际接口因版本和平台而异。
-
-| 文件 | 内容 |
-|------|------|
-| `bindings.rs` | bindgen 生成的 FFI 类型（常量、`#[repr(C)]` 结构体、VTable） |
-| `mdapi.rs` | `struct MdApi` — 行情 API（init/join/register_front/subscribe 等） |
-| `mdspi.rs` | `trait MdSpi: Send` — 行情回调（on_front_connected/on_rtn_depth_market_data 等，约 13 个） |
-| `traderapi.rs` | `struct TraderApi` — 交易 API（认证、报单、查询、银期转账等，约 90+ 个方法） |
-| `traderspi.rs` | `trait TraderSpi: Send` — 交易回调（约 100+ 个，与 TraderApi 一一对应） |
-| `event.rs` | `enum MdSpiEvent` / `enum TraderSpiEvent` — 回调事件枚举，用于 Stream 模式 |
-| `stream.rs` | `MdSpiStream` / `TraderSpiStream` — 实现 `futures::Stream`，将 SPI 回调转为异步事件流 |
-| `error.rs` | `enum CtpError` — CTP 错误码枚举（`from_code`/`code`/`message`） |
-
-## 构建命令
+## 测试与验证
 
 ```sh
-# 默认构建（ctp_v6_7_2）
+# 工作区默认成员及核心库
+cargo build
 cargo build -p ctp2rs
+cargo test
 
-# 指定版本构建
-cargo build -p ctp2rs --features ctp_v6_7_11 --no-default-features
+# 用另一套 SDK 验证不同的接口签名
+cargo build -p ctp2rs --no-default-features --features v1alpha1,ctp_v6_7_7
 
-# 运行示例
-cargo run -p channel
+# Windows / Linux x86_64 下验证 v6.7.16 的交易虚表、结构体布局与错误码
+cargo test -p ctp2rs --features ctp_v6_7_16
+
+# 单独构建受影响的示例
+cargo build -p channel
+cargo build -p openctp
+cargo build -p openctp --no-default-features --features ctp_v6_7_2
 ```
+
+修改代码生成器后，建议在同一平台和相同 SDK 下对比变更前后的生成文件，重点检查结构体布局、枚举表示、虚表顺序和方法签名。运行示例前请查看对应 README，确认工作目录、动态库和前置服务器配置。

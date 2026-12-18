@@ -26,6 +26,9 @@ target/
 *.dylib
 *.so
 *.dll
+# Bundled CTP SDK binaries are versioned alongside their headers.
+!ctp-dyn/api/ctp/v6.7.16/*/thost*api_se.so
+!ctp-dyn/api/ctp/v6.7.16/*/thost*api_se.dll
 
 # Project analysis documents (local only)
 PROJECT_DEFECTS.md

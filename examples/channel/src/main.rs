@@ -123,34 +123,22 @@ pub fn run_channel_md() {
     env_logger::init();
     println!("mdapi start here!");
 
-    let base_dir = var("CARGO_MANIFEST_DIR").unwrap();
+    let base_dir = env!("CARGO_MANIFEST_DIR");
     println!("base_dir: {base_dir}");
     #[cfg(target_os = "macos")]
     let dynlib_path =
-        "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_MacOS_20231016/thostmduserapi_se.framework/thostmduserapi_se";
+        "../../ctp-dyn/api/ctp/v6.7.13/v6.7.13_MacOS_20260529/thostmduserapi_se.framework/thostmduserapi_se";
 
-    #[cfg(all(target_os = "linux", not(feature = "ctp_v6_7_11")))]
+    #[cfg(target_os = "linux")]
     let dynlib_path =
-        "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_20230913_api_traderapi_se_linux64/thostmduserapi_se.so";
+        "../../ctp-dyn/api/ctp/v6.7.13/v6.7.13_20260225_api_traderapi_se_linux64/thostmduserapi_se.so";
 
-    #[cfg(all(target_os = "linux", feature = "ctp_v6_7_11"))]
-    let dynlib_path = "../../ctp-dyn/api/ctp/v6.7.11/v6.7.11_20250617_api_traderapi_se_linux64/thostmduserapi_se.so";
+    #[cfg(target_os = "windows")]
+    let dynlib_path = "../../ctp-dyn/api/ctp/v6.7.13/v6.7.13_20260225_winApi/thostmduserapi_se.dll";
 
-    #[cfg(all(target_os = "windows", not(feature = "ctp_v6_7_11")))]
-    let dynlib_path =
-        "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_20230913_api_traderapi64_se_windows/thostmduserapi_se.dll";
-
-    #[cfg(all(target_os = "windows", feature = "ctp_v6_7_11"))]
-    let dynlib_path =
-        "../../ctp-dyn/api/ctp/v6.7.11/v6.7.11_20250617_traderapi64_se_windows/thostmduserapi_se.dll";
-
-    let dynlib_path = Path::new(&base_dir).join(dynlib_path);
+    let dynlib_path = Path::new(base_dir).join(dynlib_path);
     println!("{}", dynlib_path.as_os_str().to_string_lossy());
 
-    #[cfg(not(feature = "ctp_v6_7_11"))]
-    let mdapi = MdApi::create_api(dynlib_path, "./md_", false, false);
-
-    #[cfg(feature = "ctp_v6_7_11")]
     let mdapi = MdApi::create_api(dynlib_path, "./md_", false, false, true);
 
     let (tx, rx) = mpsc::sync_channel(1024);
@@ -180,7 +168,7 @@ pub fn run_channel_md() {
     }
     let mut req = CThostFtdcReqUserLoginField::default();
     req.BrokerID.assign_from_str("9999");
-    let user_id = var("SIMNOW_USER_ID").unwrap();
+    let user_id = var("SIMNOW_USER_0").unwrap();
     req.UserID.assign_from_str(&user_id);
 
     mdapi.req_user_login(&mut req, 1);
@@ -188,7 +176,7 @@ pub fn run_channel_md() {
     match rx.recv_timeout(std::time::Duration::from_secs(5)) {
         Err(_) => error!("Timeout try recv `req_user_login`"),
         Ok(MdEvent::RspUserLogin { .. }) => {
-            let instrument_ids = vec!["ag2606".to_string(), "fu2605".to_string()];
+            let instrument_ids = vec!["ag2706".to_string(), "fu2705".to_string()];
             mdapi.subscribe_market_data(&instrument_ids);
         }
         Ok(event) => {

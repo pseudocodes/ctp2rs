@@ -214,8 +214,8 @@ impl TraderConfig {
     fn from_env() -> Self {
         Self {
             broker_id: var("CTP_BROKER_ID").unwrap_or_else(|_| "9999".to_string()),
-            user_id: var("SIMNOW_USER_ID").expect("`SIMNOW_USER_ID` is required"),
-            password: var("SIMNOW_PASS").expect("`SIMNOW_PASS` is required"),
+            user_id: var("SIMNOW_USER_0").expect("`SIMNOW_USER_0` is required"),
+            password: var("SIMNOW_PASS_0").expect("`SIMNOW_PASS_0` is required"),
             app_id: var("CTP_APP_ID").unwrap_or_else(|_| "simnow_client_test".to_string()),
             auth_code: var("CTP_AUTH_CODE").unwrap_or_else(|_| "0000000000000000".to_string()),
             // simnow 7x24 td
@@ -226,28 +226,16 @@ impl TraderConfig {
 }
 
 fn dynlib_path() -> std::path::PathBuf {
-    let base_dir = var("CARGO_MANIFEST_DIR").unwrap();
+    let base_dir = env!("CARGO_MANIFEST_DIR");
 
-    #[cfg(all(target_os = "macos", feature = "ctp_v6_7_13"))]
+    #[cfg(target_os = "macos")]
     let path = "../../ctp-dyn/api/ctp/v6.7.13/v6.7.13_MacOS_20260529/thosttraderapi_se.framework/thosttraderapi_se";
-    #[cfg(all(target_os = "linux", feature = "ctp_v6_7_13"))]
+    #[cfg(target_os = "linux")]
     let path = "../../ctp-dyn/api/ctp/v6.7.13/v6.7.13_20260225_api_traderapi_se_linux64/thosttraderapi_se.so";
-    #[cfg(all(target_os = "windows", feature = "ctp_v6_7_13"))]
+    #[cfg(target_os = "windows")]
     let path = "../../ctp-dyn/api/ctp/v6.7.13/v6.7.13_20260225_winApi/thosttraderapi_se.dll";
 
-    #[cfg(all(target_os = "macos", feature = "ctp_v6_7_2", not(feature = "ctp_v6_7_13")))]
-    let path = "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_MacOS_20231016/thosttraderapi_se.framework/thosttraderapi_se";
-    #[cfg(all(target_os = "linux", feature = "ctp_v6_7_2", not(feature = "ctp_v6_7_13")))]
-    let path = "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_20230913_api_traderapi_se_linux64/thosttraderapi_se.so";
-    #[cfg(all(
-        target_os = "windows",
-        feature = "ctp_v6_7_2",
-        not(feature = "ctp_v6_7_13")
-    ))]
-    let path =
-        "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_20230913_api_traderapi64_se_windows/thosttraderapi_se.dll";
-
-    Path::new(&base_dir).join(path)
+    Path::new(base_dir).join(path)
 }
 
 /// CTP 查询接口有 1 秒流控，每次查询前等待
@@ -267,10 +255,7 @@ fn run_trader() {
     let dynlib_path = dynlib_path();
     println!("td dynlib_path: {}", dynlib_path.to_string_lossy());
 
-    #[cfg(feature = "ctp_v6_7_13")]
     let tdapi = TraderApi::create_api(&dynlib_path, "./td_", true);
-    #[cfg(not(feature = "ctp_v6_7_13"))]
-    let tdapi = TraderApi::create_api(&dynlib_path, "./td_");
 
     let tdapi = Arc::new(tdapi);
     println!("td get_api_version: {}", tdapi.get_api_version());
@@ -281,10 +266,7 @@ fn run_trader() {
     tdapi.register_spi(tdspi_ptr);
     tdapi.register_front(&config.front_address);
 
-    #[cfg(feature = "ctp_v6_7_13")]
     tdapi.subscribe_private_topic(THOST_TE_RESUME_TYPE::THOST_TERT_QUICK, 1);
-    #[cfg(not(feature = "ctp_v6_7_13"))]
-    tdapi.subscribe_private_topic(THOST_TE_RESUME_TYPE::THOST_TERT_QUICK);
     tdapi.subscribe_public_topic(THOST_TE_RESUME_TYPE::THOST_TERT_QUICK);
 
     tdapi.init();
@@ -325,18 +307,6 @@ fn run_trader() {
                     req.BrokerID.set_str(&config.broker_id);
                     req.UserID.set_str(&config.user_id);
                     req.Password.set_str(&config.password);
-                    // macOS v6.7.2 SDK 的 ReqUserLogin 额外携带终端采集信息参数
-                    #[cfg(all(
-                        target_os = "macos",
-                        feature = "ctp_v6_7_2",
-                        not(feature = "ctp_v6_7_13")
-                    ))]
-                    let ret = tdapi.req_user_login(&mut req, next_request_id(), 0, [0; 273]);
-                    #[cfg(not(all(
-                        target_os = "macos",
-                        feature = "ctp_v6_7_2",
-                        not(feature = "ctp_v6_7_13")
-                    )))]
                     let ret = tdapi.req_user_login(&mut req, next_request_id());
                     info!("req_user_login: {ret}");
                 }

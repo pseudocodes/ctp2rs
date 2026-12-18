@@ -1,34 +1,34 @@
 
-[![GitHub Site]][github] [![Crates.io Version]][crates.io] [![Ask DeepWiki]][deepwiki] [![Rust DOC]][rust doc link]
+[![GitHub Site]][github] [![Crates.io Version]][crates.io] [![Rust DOC]][rust doc link]
 
 [Crates.io Version]: https://img.shields.io/crates/v/ctp2rs
 [crates.io]: https://crates.io/crates/ctp2rs
 [Github Site]: https://img.shields.io/badge/Github-pseudocodes/ctp2rs-green&logo=github
 [github]: https://github.com/pseudocodes/ctp2rs
-[Ask DeepWiki]: https://deepwiki.com/badge.svg
-[deepwiki]: https://deepwiki.com/pseudocodes/ctp2rs
 [Rust Doc]: https://img.shields.io/docsrs/ctp2rs/latest
 [rust doc link]: https://docs.rs/ctp2rs
 
 
 # Ctp2rs
 
-采用 `libloading` 加载 `ctp/ctp-mini/ctp-sopt` 动态库的 CTP API 的 Rust 绑定封装
-历史项目 `ctp-dyn`
+CTP、CTP-Mini 和 CTP-Sopt 的 Rust 绑定。**0.2.0** 使用纯 Rust 解析 SDK 头文件并生成绑定，构建时无需额外安装 LLVM 或 `libclang`。运行时通过 `libloading` 加载与所选 SDK 匹配的动态库。
 
 
 ## Usage
 
-* **项目中添加相关库**
-```shell
-cargo add ctp2rs
-```
-或者在 `Cargo.toml` 中添加
+* **添加依赖**
+
+使用 `cargo add ctp2rs` 安装，或在 `Cargo.toml` 中指定 `0.2.0`（使用 `0.1.x` 的项目不会自动跨版本升级到此版本）：
+
 ```toml
 [dependencies]
-ctp2rs = "0.1"
-# or below
-ctp2rs = { git = "https://github.com/pseudocodes/ctp2rs", package = "ctp2rs" } 
+ctp2rs = "0.2.0"
+```
+
+如需试用本地源码，请在应用项目中指定本仓库的 `ctp-dyn` 目录：
+
+```shell
+cargo add --path /path/to/ctp2rs/ctp-dyn
 ```
 
 * **切换 CTP API 版本**
@@ -38,29 +38,33 @@ ctp2rs = { git = "https://github.com/pseudocodes/ctp2rs", package = "ctp2rs" }
 | :-------------- | ----------- | ----- | ----- | ------- |
 | ctp v6.7.2      | ctp_v6_7_2  | x     | x     | x       |
 | ctp v6.7.7      | ctp_v6_7_7  | x     | x     | x       |
-| ctp v6.7.11     | ctp_v6_7_11 | x     |       | x       |
 | ctp v6.7.13     | ctp_v6_7_13 | x     | x     | x       |
+| ctp v6.7.16     | ctp_v6_7_16 | x64   |       | x64     |
 | ctp-mini v1.7.0 | mini_v1_7_0 | x     |       | x       |
 | ctp-mini v1.7.5 | mini_v1_7_5 | x     |       | x       |
 | ctp-sopt v3.7.3 | sopt_v3_7_3 | x     |       | x       |
 | ctp-sopt v3.7.5 | sopt_v3_7_5 | x     |       | x       |
 
 
-实际支持版本请查看 *[Cargo.toml](./Cargo.toml)* 中 `[features]` 字段，或开发者可以采用环境变量来指定具体绑定的 CTP API 版本
-`0.1.7` 版本后将不再在项目中跟踪保存 CTP 各版本头文件，除遇各平台主要接口变更
+完整 feature 列表见 [Cargo.toml](./Cargo.toml)。每次构建请选择一个 SDK 版本。
 
-默认 feature 启用 `v1alpha1` API 层和 CTP SDK `ctp_v6_7_13`（含 macOS 预编译 framework）。若关闭默认 feature 且未显式选择版本，`build.rs` 会 fallback 到 CTP SDK `v6.7.7`（非 union 签名，兼容旧版 create 接口）；生产项目建议关闭默认 feature 并显式选择目标版本。`v6.7.11` 及之后版本由于合并了生产和评测版本并在主创建实例接口添加了 `bIsProductionMode` 参数，所以需要在开发时用户自行指定。
+默认启用 `v1alpha1` 和 `ctp_v6_7_13`。关闭默认 feature 后需显式启用 API 层，例如 `v1alpha1`。如果只启用 API 层，构建脚本会使用 CTP v6.7.7。建议同时指定目标 SDK 版本。
+
+CTP v6.7.13 和 v6.7.16 合并了生产和评测版本，调用 `create_api` 时需传入额外的 `is_production_mode` 参数。使用 `MdApiBuilder` 时可通过 `production_mode(false)` 选择评测模式。
+
+**启用 CTP v6.7.16** 时，可保留默认 feature 并添加 `ctp_v6_7_16`。构建脚本优先选择 v6.7.16。macOS 请继续使用默认的 v6.7.13。
 
 ```toml
 [dependencies]
-ctp2rs = { version = "0.1", default-features = false, features = ["v1alpha1", "ctp_v6_7_7"] }
-```
-或者
-```toml
-[dependencies]
-ctp2rs = { version = "0.1.11", default-features = false, features = ["v1alpha1", "ctp_v6_7_11"] }
+ctp2rs = { version = "0.2.0", features = ["ctp_v6_7_16"] }
 ```
 
+v6.7.16 调整了交易虚表顺序。编译后必须加载同版本的动态库。仓库中的库文件位于以下目录，发布的 crate 不包含动态库。
+
+- Windows x86_64 使用 `ctp-dyn/api/ctp/v6.7.16/v6.7.16_20261103_winApi/` 下的 `thostmduserapi_se.dll` 和 `thosttraderapi_se.dll`。
+- Linux x86_64 使用 `ctp-dyn/api/ctp/v6.7.16/v6.7.16_20261103_api_traderapi_se_linux64/` 下的 `thostmduserapi_se.so` 和 `thosttraderapi_se.so`。
+
+新版行情仅支持 TCP。交易端新增按价格查询最大报单数量的 `req_qry_max_order_volume_with_price`、查询合约交易限制的 `req_qry_instr_trade_limit`，以及预埋报单和撤单通知 `on_rtn_parked_order`、`on_rtn_parked_order_action`。
 
 当前已实现动态链接库的无版本依赖加载方案, Demo 可查看 [example/insecure](../examples/insecure/)，这可能是跨版本兼容封装的极限解决方案 
 
@@ -68,38 +72,45 @@ ctp2rs = { version = "0.1.11", default-features = false, features = ["v1alpha1",
 
 通过环境变量 `CTP_API_INCLUDE_DIR` 可以在构建项目时指定所依赖的 CTP API 版本，有以下约定
   * 环境变量一般设定为绝对路径, 或者以当前构建目录为基准的相对路径
-  * 指定的依赖目录里的头文件或者 `error.xml` 需要转码至 `UTF8`
+  * 头文件和 `error.xml` 支持 UTF-8 和 GB18030，构建时自动识别编码
   
 ```shell
-> CTP_API_INCLUDE_DIR=/absolute/path/to/your/ctp/api/ \
-cargo build --no-default-features --features "v1alpha1,dynlib,union"
+CTP_API_INCLUDE_DIR=/absolute/path/to/your/ctp/api/ \
+cargo build -p ctp2rs --no-default-features --features "v1alpha1,dynlib,union"
 ```
 
 * **基本样例**
 
+以下示例使用默认的 CTP v6.7.13（`v1alpha1` 和 `ctp_v6_7_13`）。动态库路径相对于运行时的工作目录，这里以仓库中的 `examples/channel/` 为例。
+
 ```rust
-#[cfg(target_os = "macos")]
-let dynlib_path = "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_MacOS_20231016/thostmduserapi_se.framework/thostmduserapi_se";
+use ctp2rs::v1alpha1::MdApi;
 
-#[cfg(target_os = "linux")]
-let dynlib_path = "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_20230913_api_traderapi_se_linux64/thostmduserapi_se.so";
+fn main() {
+    #[cfg(target_os = "macos")]
+    let dynlib_path = "../../ctp-dyn/api/ctp/v6.7.13/v6.7.13_MacOS_20260529/thostmduserapi_se.framework/thostmduserapi_se";
 
-#[cfg(target_os = "windows")]
-let dynlib_path = "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_20230913_api_traderapi64_se_windows/thostmduserapi_se.dll"
+    #[cfg(target_os = "linux")]
+    let dynlib_path = "../../ctp-dyn/api/ctp/v6.7.13/v6.7.13_20260225_api_traderapi_se_linux64/thostmduserapi_se.so";
 
-let mdapi = MdApi::create_api(dynlib_path, "./md_", false, false);
-...    
+    #[cfg(target_os = "windows")]
+    let dynlib_path = "../../ctp-dyn/api/ctp/v6.7.13/v6.7.13_20260225_winApi/thostmduserapi_se.dll";
+
+    // 最后一个参数为 true 时使用生产模式，false 时使用测评模式。
+    let mdapi = MdApi::create_api(dynlib_path, "./md_", false, false, true);
+    println!("{}", mdapi.get_api_version());
+}
 ```
 
 
 ## Examples
-See [/examples](../examples) for various uses of *`Ctp2rs`*. You can run them with:
+在仓库根目录使用 `-p` 单独构建[示例](../examples)，避免合并不同 SDK 的 feature。运行方式和工作目录见对应示例的 README。
 
 ```sh
-cargo run --example <example>
+cargo build -p channel
 ```
 - [channel](../examples/channel/): 采用 channel 来获取行情，支持 MacOS 以及 Linux 
-- [localctp](../examples/localctp/): 运行 localctp 的一个样例，支持 Linux，localctp 库提供特殊定制，支持共享内存导入行情
+- [localctp](../examples/localctp/) 通过共享内存导入行情并模拟交易，仅支持 Linux 和 macOS，未提供 Windows DLL
 - [openctp](../examples/openctp): 连接 openctp 模拟平台的行情以及交易样例，支持 MacOS 以及 Linux 
 - [insecure](../examples/insecure): 可跨版本加载动态方案 POC Demo, 适用 Linux
 - [tts_sopt](../examples/tts_sopt): ctp-sopt 连接 openctp 股票期权仿真环境 demo 
@@ -110,6 +121,12 @@ cargo run --example <example>
 一个多源行情网关的实现 [open-md-gateway](https://github.com/pseudocodes/open-md-gateway)
 
 通过对 [QAMD Gateway](https://github.com/QUANTAXIS/qautlra-rs/tree/master/qamdgateway) 进行重构，简化对 `ctp` 库的依赖和构建
+
+### ctp2rs-cli
+
+配套独立 Crate 代码生成工具 [ctp2rs-cli](https://github.com/pseudocodes/ctp2rs-cli)
+
+采用纯 Rust 头文件解析器（零 `libclang` / `bindgen` 依赖），将任意分支的 CTP / CTP-Mini / CTP-SOPT SDK 头文件直接展开为扁平化、无 `build.rs`、无 Cargo feature 互斥的独立纯 Rust Crate，支持通过 `ctp2rs.toml` 定制封装样式（Flavor）、多目录无 feature 变体合并，并内置可运行的 SimNow 行情/交易验证示例。
 
 
 ## Related Projects
@@ -139,33 +156,13 @@ cargo run --example <example>
   
   
 ## Development Environment
-以下开发环境编译成功
-* **MacOS (Apple Silicon)**
+
+安装 Rust 工具链及目标平台所需的链接器后，在仓库根目录构建。默认构建 `ctp2rs`，示例按需单独构建。
+
 ```shell
-> clang --version 
-Apple clang version 16.0.0 (clang-1600.0.26.4)
-Target: arm64-apple-darwin23.6.0
-> rustc --version
-rustc 1.81.0 (eeb90cda1 2024-09-04)
-```
-* **Ubuntu 22.04.1 LTS (Aliyun ecs)**
-```shell
-> clang --version
-Ubuntu clang version 14.0.0-1ubuntu1
-Target: x86_64-pc-linux-gnu
-> g++ --version
-g++ (Ubuntu 11.2.0-19ubuntu1) 11.2.0
-> rustc --version
-rustc 1.77.2 (25ef9e3d8 2024-04-09)
-```
-* **Windows**
-```shell
-> clang -v
-clang version 18.1.8
-Target: x86_64-pc-windows-msvc
-Thread model: posix
-> rustc --version
-rustc 1.87.0 (17067e9ac 2025-05-09)
+cargo build
+cargo build -p ctp2rs --features ctp_v6_7_16
+cargo test -p ctp2rs --features ctp_v6_7_16
 ```
 
 ## Notice

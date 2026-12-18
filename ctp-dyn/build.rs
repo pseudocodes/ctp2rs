@@ -12,8 +12,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use clang::*;
-
 mod codegen;
 use codegen::*;
 
@@ -27,8 +25,12 @@ fn get_sdk_path() -> &'static std::path::Path {
     let version_features: &[(&str, bool)] = &[
         ("ctp_v6_7_2", cfg!(feature = "ctp_v6_7_2")),
         ("ctp_v6_7_7", cfg!(feature = "ctp_v6_7_7")),
-        ("ctp_v6_7_11", cfg!(feature = "ctp_v6_7_11")),
-        ("ctp_v6_7_13", cfg!(feature = "ctp_v6_7_13")),
+        // Cargo 默认启用 6.7.13，显式选择 6.7.16 时由新版覆盖。
+        (
+            "ctp_v6_7_13",
+            cfg!(all(feature = "ctp_v6_7_13", not(feature = "ctp_v6_7_16"))),
+        ),
+        ("ctp_v6_7_16", cfg!(feature = "ctp_v6_7_16")),
         ("mini_v1_7_0", cfg!(feature = "mini_v1_7_0")),
         ("mini_v1_7_5", cfg!(feature = "mini_v1_7_5")),
         ("sopt_v3_7_3", cfg!(feature = "sopt_v3_7_3")),
@@ -121,16 +123,19 @@ fn get_sdk_path() -> &'static std::path::Path {
         }
     }
 
-    if cfg!(feature = "ctp_v6_7_11") {
-        if cfg!(target_os = "macos") {
-            panic!("`macos` feature not supported for `v6_7_11`.");
-        }
-        if cfg!(target_os = "linux") {
-            return Path::new("./api/ctp/v6.7.11/v6.7.11_20250617_api_traderapi_se_linux64/");
-        }
-        if cfg!(target_os = "windows") {
-            return Path::new("./api/ctp/v6.7.11/v6.7.11_20250617_traderapi64_se_windows/");
-        }
+    if cfg!(feature = "ctp_v6_7_16") {
+        let os = var("CARGO_CFG_TARGET_OS").unwrap();
+        let arch = var("CARGO_CFG_TARGET_ARCH").unwrap();
+        return match (os.as_str(), arch.as_str()) {
+            ("linux", "x86_64") => {
+                Path::new("./api/ctp/v6.7.16/v6.7.16_20261103_api_traderapi_se_linux64")
+            }
+            ("windows", "x86_64") => Path::new("./api/ctp/v6.7.16/v6.7.16_20261103_winApi"),
+            _ => panic!(
+                "ctp_v6_7_16 only supports Windows and Linux x86_64, got {os}/{arch}. \
+                 For macOS use ctp_v6_7_13."
+            ),
+        };
     }
 
     // default 版本（ctp_v6_7_13）放最后，仅在没有其他显式版本匹配时生效
@@ -184,8 +189,8 @@ fn build_dyn() {
     let generate_dir = source_dir.join(version);
     let _ = ensure_dir_exists(&generate_dir);
 
+    println!("cargo:rerun-if-env-changed=CTP_API_INCLUDE_DIR");
     let sdk_path = if env::var("CTP_API_INCLUDE_DIR").is_ok() {
-        println!("cargo:rerun-if-env-changed=CTP_API_INCLUDE_DIR");
         get_ctp_include_path().unwrap_or_else(|e| {
             p!(
                 "fetch `CTP_API_INCLUDE_DIR` environment variable failed {}. Using default path.",
@@ -196,22 +201,12 @@ fn build_dyn() {
     } else {
         get_sdk_path().to_path_buf()
     };
-    let include_arg = format!("-I{}", sdk_path.to_string_lossy());
-    p!("include: {}", include_arg);
+    p!("sdk_path: {}", sdk_path.display());
 
-    println!("cargo:rerun-if-changed=src/wrapper.hpp");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=codegen");
 
-    clang_sys::load().expect("");
-    let clang = Clang::new().unwrap();
-    let index = Index::new(&clang, false, false);
-
-    let file_path = Path::new("src/wrapper.hpp");
-    let tu = index
-        .parser(file_path)
-        .arguments(&[include_arg.as_str()])
-        .parse()
-        .unwrap();
+    let ir = parse_sdk_dir(&sdk_path).expect("纯 Rust 解析 CTP SDK 头文件失败");
 
     let out_path = PathBuf::from(var("OUT_DIR").unwrap());
     let mod_rs_path = Path::new(&out_path).join("mod.rs");
@@ -222,36 +217,16 @@ fn build_dyn() {
         )
         .unwrap();
     }
-    generate_mduser_wrapper_code(&tu.get_entity(), &out_path, &CodegenConfig::default());
-    generate_trader_wrapper_code(&tu.get_entity(), &out_path, &CodegenConfig::default());
+    generate_mduser_wrapper_code(&ir, &out_path, &CodegenConfig::default());
+    generate_trader_wrapper_code(&ir, &out_path, &CodegenConfig::default());
 
     if let Err(_err) = generate_errors_wrapper_code(sdk_path.join("error.xml"), &out_path) {
         // panic!("Failed to generate errors wrapper code: {}", err);
     }
 
-    let bindings = bindgen::Builder::default()
-        .header("src/wrapper.hpp")
-        .clang_arg(include_arg)
-        .clang_arg("-x")
-        .clang_arg("c++")
-        .rustified_enum(".*")
-        .vtable_generation(true)
-        .disable_name_namespacing()
-        .derive_default(true)
-        .derive_debug(true)
-        .derive_copy(true)
-        .ignore_methods()
-        .ignore_functions()
-        .derive_hash(false)
-        .layout_tests(false)
-        .generate_comments(true)
-        .generate()
-        .expect("Unable to generate bindings");
-
+    let bindings_code = generate_bindings_code(&ir);
     let binding_file = out_path.join("bindings.rs");
-    bindings
-        .write_to_file(&binding_file)
-        .expect("Couldn't write bindings!");
+    fs::write(&binding_file, bindings_code).expect("Couldn't write bindings!");
 }
 
 fn main() {

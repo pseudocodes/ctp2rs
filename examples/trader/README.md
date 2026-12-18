@@ -16,8 +16,8 @@ SPI 回调通过 channel 转发到主线程，由主线程以事件驱动方式�
 
 | 变量 | 必填 | 默认值 | 说明 |
 |------|------|--------|------|
-| `SIMNOW_USER_ID` | 是 | - | 投资者账号 |
-| `SIMNOW_PASS` | 是 | - | 密码 |
+| `SIMNOW_USER_0` | 是 | - | 投资者账号 |
+| `SIMNOW_PASS_0` | 是 | - | 密码 |
 | `CTP_BROKER_ID` | 否 | `9999` | 经纪商代码 |
 | `CTP_APP_ID` | 否 | `simnow_client_test` | 客户端认证 AppID |
 | `CTP_AUTH_CODE` | 否 | `0000000000000000` | 客户端认证授权码 |
@@ -26,9 +26,6 @@ SPI 回调通过 channel 转发到主线程，由主线程以事件驱动方式�
 ## 运行
 
 ```sh
-# 默认使用 CTP v6.7.13（Linux / macOS / Windows）
+# 使用 CTP v6.7.13 头文件和交易动态库（Linux / macOS / Windows）
 cargo run -p trader
-
-# 使用 v6.7.2
-cargo run -p trader --no-default-features --features ctp_v6_7_2
 ```

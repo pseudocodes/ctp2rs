@@ -1,6 +1,14 @@
 # OpenCTP Sample 
 
-加载 OpenCTP 动态库的例子
+本示例固定使用 CTP v6.7.2 头文件和 OpenCTP 的 `tts/v6_7_2` 交易库。默认的 `tts` 模式从同一目录加载行情库，`sim` 模式从 `ctp-dyn/api/ctp/v6.7.2` 加载行情库。
+
+在仓库根目录单独构建示例，避免与其他示例的 SDK feature 合并。
+
+```sh
+cargo build -p openctp
+```
+
+Windows 下，仓库这两个目录中的行情 DLL 内容相同，`get_api_version()` 均返回 `V6_6_9`，交易 DLL 返回 `V6_7_2`。
 
 ## OPENCTP 仿真环境
 行情连接实盘，交易连接 `OPENCTP` 柜台
@@ -15,7 +23,7 @@
 ```log
 Running with environment: Sim
 mdapi start here!
-md dynlib_path: ./git/pseudo/ctp2rs/examples/openctp/../../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_MacOS_20231016/thostmduserapi_se.framework/thostmduserapi_se
+md dynlib_path: ./git/pseudo/ctp2rs/examples/openctp/../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_MacOS_20231016/thostmduserapi_se.framework/thostmduserapi_se
 tdapi start here!
 td dynlib_path: ./git/pseudo/ctp2rs/examples/openctp/tts/v6_7_2/mac_arm64/thosttraderapi_se.dylib
 md get_api_version: v6.7.2_MacOS_20231016 15:00:00

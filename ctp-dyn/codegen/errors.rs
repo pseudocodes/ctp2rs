@@ -3,6 +3,7 @@ use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
 
+use super::encoding::read_text_auto;
 use super::naming::to_rust_enum_name;
 
 pub fn generate_errors_wrapper_code<X, P>(
@@ -13,7 +14,22 @@ where
     X: AsRef<Path>,
     P: AsRef<Path>,
 {
-    let xml_content = std::fs::read_to_string(source_file)?;
+    let mut xml_content = read_text_auto(source_file.as_ref())
+        .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+    if let Some(end) = xml_content.find("?>") {
+        let header = &xml_content[..end];
+        let lower = header.to_ascii_lowercase();
+        if lower.contains("gb2312") || lower.contains("gbk") || lower.contains("gb18030") {
+            let replaced = header
+                .replace("gb2312", "UTF-8")
+                .replace("GB2312", "UTF-8")
+                .replace("gbk", "UTF-8")
+                .replace("GBK", "UTF-8")
+                .replace("gb18030", "UTF-8")
+                .replace("GB18030", "UTF-8");
+            xml_content = format!("{}{}", replaced, &xml_content[end..]);
+        }
+    }
     let popts = ParsingOptions {
         allow_dtd: true,
         nodes_limit: u32::MAX,

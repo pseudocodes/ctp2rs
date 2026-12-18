@@ -4,7 +4,9 @@
 通过共享内存队列将实时行情数据导入 LocalCTP 模组，已实现实时交易模拟
 LocalCTP 库实现来自 [gitub.com/pseudocodes/LocalCTP](https://github.com/pseudocodes/LocalCTP/tree/ndev)
 共享内存队列采用 `boost/interprocess/message_queue` 封装
-目前测试支持 `Linux/MacOS` 系统
+
+本示例仅支持 Linux 和 macOS，仓库未提供 Windows DLL。请在本目录下运行，以便加载 `lib/` 中的动态库和本地配置。
+
 ### Run
 ```sh
 > cd examples/localctp/

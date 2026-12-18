@@ -213,7 +213,7 @@ fn generate_register_string(kind: ApiKind, m: &MethodInfo) -> String {
     pub fn {rust_name}(&self, {arg_name}: &str) {{
         unsafe {{
             let {arg_name} = CString::new({arg_name}).unwrap();
-            ((*(*self.api_ptr).vtable_).{api_class}_{cpp_name})(self.api_ptr, {arg_name}.as_ptr() as *mut i8)
+            ((*(*self.api_ptr).vtable_).{api_class}_{cpp_name})(self.api_ptr, {arg_name}.as_ptr() as *mut c_char)
         }}
     }}
     "#
@@ -234,9 +234,9 @@ fn generate_subscribe(kind: ApiKind, m: &MethodInfo) -> String {
         r#"    {comment}
     pub fn {rust_name}(&self, {arg_name}: &[impl AsRef<str>]){result_sig}{{
         let cstrings: Vec<_> = {arg_name}.iter().map(|x| CString::new(x.as_ref()).unwrap()).collect();
-        let cstr_slice: Vec<*const i8> = cstrings.iter().map(|cstr| cstr.as_ptr()).collect();
+        let cstr_slice: Vec<*const c_char> = cstrings.iter().map(|cstr| cstr.as_ptr()).collect();
         unsafe {{
-            ((*(*self.api_ptr).vtable_).{api_class}_{cpp_name})(self.api_ptr, cstr_slice.as_ptr() as *mut *mut i8, {arg_name}.len() as i32)
+            ((*(*self.api_ptr).vtable_).{api_class}_{cpp_name})(self.api_ptr, cstr_slice.as_ptr() as *mut *mut c_char, {arg_name}.len() as i32)
         }}    
     }}
     "#
@@ -440,8 +440,8 @@ fn param_api_call(p: &ParamInfo, config: &CodegenConfig) -> String {
             PointerStyle::Ref => format!("{name} as *const {type_name} as *mut {type_name}"),
             PointerStyle::OptionRef => format!("{name}.map_or(std::ptr::null_mut(), |p| p as *const {type_name} as *mut {type_name})"),
         },
-        ParamKind::CharPtr => format!("CString::new({name}).unwrap().as_ptr() as *mut i8"),
-        ParamKind::ConstantArray(_) => format!("{name}.as_ptr() as *mut i8"),
+        ParamKind::CharPtr => format!("CString::new({name}).unwrap().as_ptr() as *mut c_char"),
+        ParamKind::ConstantArray(_) => format!("{name}.as_ptr() as *mut c_char"),
         ParamKind::IncompleteArray => {
             panic!("IncompleteArray 应由 generate_subscribe 处理")
         }

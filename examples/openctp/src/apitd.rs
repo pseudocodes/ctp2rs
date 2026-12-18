@@ -134,12 +134,7 @@ pub fn run_td(config: CtpAccountConfig) {
         config.td_dynlib_path.to_string_lossy()
     );
 
-    #[cfg(not(any(feature = "ctp_v6_7_11", feature = "ctp_v6_7_13")))]
     let tdapi = TraderApi::create_api(&config.td_dynlib_path, "./td_");
-
-    #[cfg(any(feature = "ctp_v6_7_11", feature = "ctp_v6_7_13"))]
-    let tdapi = TraderApi::create_api(&config.td_dynlib_path, "./td_", true);
-
     let tdapi = Arc::new(tdapi);
 
     // 先获取 front_address，避免 move 后的借用问题
@@ -158,10 +153,7 @@ pub fn run_td(config: CtpAccountConfig) {
     tdapi.register_front(&front_address);
 
     tdapi.register_spi(tdspi_ptr);
-    #[cfg(not(feature = "ctp_v6_7_13"))]
     tdapi.subscribe_private_topic(THOST_TE_RESUME_TYPE::THOST_TERT_QUICK);
-    #[cfg(feature = "ctp_v6_7_13")]
-    tdapi.subscribe_private_topic(THOST_TE_RESUME_TYPE::THOST_TERT_QUICK, 1);
     tdapi.subscribe_public_topic(THOST_TE_RESUME_TYPE::THOST_TERT_QUICK);
 
     tdapi.init();
