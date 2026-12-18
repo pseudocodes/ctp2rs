@@ -85,12 +85,7 @@ pub fn run_md(config: CtpAccountConfig) {
         config.md_dynlib_path.to_string_lossy()
     );
 
-    #[cfg(not(any(feature = "ctp_v6_7_11", feature = "ctp_v6_7_13")))]
     let mdapi = MdApi::create_api(&config.md_dynlib_path, "./md_", false, false);
-
-    #[cfg(any(feature = "ctp_v6_7_11", feature = "ctp_v6_7_13"))]
-    let mdapi = MdApi::create_api(&config.md_dynlib_path, "./md_", false, false, true);
-
     let mdapi = Arc::new(mdapi);
 
     // 先获取 front_address，避免 move 后的借用问题

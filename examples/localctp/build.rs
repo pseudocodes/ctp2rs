@@ -1,18 +1,25 @@
 use std::env;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const LIB_NAME: &str = "thosttraderapi_se_v6.7.2";
-#[cfg(target_os = "macos")]
-const LIB_FILENAME: &str = "libthosttraderapi_se_v6.7.2.dylib"; // adjust for non-mac if needed later
-#[cfg(target_os = "linux")]
-const LIB_FILENAME: &str = "libthosttraderapi_se_v6.7.2.so";
 
 fn main() {
+    let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
+    let extension = match target_os.as_str() {
+        "linux" => "so",
+        "macos" => "dylib",
+        _ => {
+            eprintln!(
+                "LocalCTP only supports Linux and macOS. No library is provided for {target_os}."
+            );
+            std::process::exit(1);
+        }
+    };
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").unwrap();
     let lib_dir: PathBuf = Path::new(&manifest_dir).join("lib");
-    let lib_file = lib_dir.join(LIB_FILENAME);
+    let lib_file = lib_dir.join(format!("lib{LIB_NAME}.{extension}"));
 
     println!("cargo:rerun-if-env-changed=CARGO_MANIFEST_DIR");
     println!("cargo:rerun-if-changed={}", lib_file.display());
@@ -37,8 +44,7 @@ fn main() {
         // Binary layout: target/debug/<bin>
         // Our library:   examples/localctp/lib/*.so relative to workspace root.
         // From executable: $ORIGIN/../../examples/localctp/lib
-        #[cfg(target_os = "linux")]
-        {
+        if target_os == "linux" {
             println!("cargo:rustc-link-lib=stdc++");
             // Prefer $ORIGIN-based rpaths for relocatable binaries
             println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/../../examples/localctp/lib");
@@ -52,8 +58,7 @@ fn main() {
         // Binary layout: target/debug/<bin>
         // Our library:   examples/localctp/lib/*.dylib relative to workspace root.
         // From executable: @executable_path/../examples/localctp/lib
-        #[cfg(target_os = "macos")]
-        {
+        if target_os == "macos" {
             println!("cargo:rustc-link-lib=c++");
 
             // Correct relative path: binary at target/debug/<bin>, need to go up two levels to workspace root.
@@ -68,7 +73,9 @@ fn main() {
 
             // The installed dylib's install_name likely refers to @rpath/libthosttraderapi_se.dylib (without version suffix).
             // Create a symlink without version suffix if missing to satisfy dyld lookup.
+            #[cfg(unix)]
             let unsuffixed = abs_lib_dir.join("libthosttraderapi_se.dylib");
+            #[cfg(unix)]
             if !unsuffixed.exists() {
                 if let Err(e) = fs::remove_file(&unsuffixed) {
                     let _ = e;

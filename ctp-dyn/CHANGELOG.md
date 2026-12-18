@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.2.0] - 2026-12-18
+
+正式版本发布。本次发布将 CTP 头文件解析与绑定生成全面迁移到纯 Rust 实现，构建 `ctp2rs` 无需额外安装 LLVM 或 `libclang`，并新增可选的 CTP v6.7.16 支持。运行时仍需提供与所选 SDK 匹配的动态库。
+
+### 升级提示
+- 从 `0.1.x` 升级时，请在 `Cargo.toml` 中将版本更新为 `0.2.0`。默认 SDK 仍为 CTP v6.7.13。
+- 对比 Windows 下 CTP v6.7.13 的生成结果，行情和交易 API/SPI 的公开方法签名与 `0.1.11` 一致，`THOST_TE_RESUME_TYPE` 的表示由 `#[repr(i32)]` 改为 `#[repr(u32)]`。直接使用底层绑定的项目请核对目标平台和 SDK 的生成结果。
+- `ctp_v6_7_16` 调整了交易虚表顺序，必须使用配套的运行时动态库；行情仅支持 TCP；macOS 请继续使用 v6.7.13。
+
+### Added
+- 同步 CTP v6.7.16_20261103 的 Windows 和 Linux x86_64 SDK。通过 `ctp_v6_7_16` 启用，默认版本仍为 v6.7.13。
+- v6.7.16 新增按价格查询最大报单数量、查询合约交易限制及对应响应，新增预埋报单和预埋撤单通知，支持错误码 166。
+- 新增纯 Rust CTP/Mini/SOPT 头文件解析与绑定生成管线（`ctp-dyn/codegen/`）：
+  - `encoding.rs` — UTF-8 / GB18030 自动探测与解码（兼容官方原始 GB18030 头文件与 `error.xml`）
+  - `preproc.rs` — 极简 C/C++ 预处理器（递归 `#include`、条件宏求值、导出修饰宏剥离、`#define` 常量提取）
+  - `lexer.rs` / `cpp_parser.rs` / `expr.rs` — 词法与递归下降解析器，保留中文文档注释，支持数组常量算术表达式（如 `[80 + 1]`）、`unsigned int`、`long long`、`namespace ctp_sopt` 与 `using namespace` 声明
+  - `ir.rs` — 统一纯 Rust 语义中间表示（`SdkIr`）
+  - `bindings.rs` — 纯 Rust 生成 `OUT_DIR/bindings.rs`（常量、枚举、typedef、`#[repr(C)]` 结构体及 `Default`、API/SPI 虚表，正确处理函数参数中的 C++ 数组退化为指针语义）
+
+### Changed
+- `channel` 和 `trader` 示例统一使用 CTP v6.7.13 头文件及对应平台的动态库，移除这两个示例中的 `ctp_v6_7_2` 选项。
+- `channel` 和 `trader` 使用 `SIMNOW_USER_0` 读取账号，`trader` 使用 `SIMNOW_PASS_0` 读取密码。原有配置中的 `SIMNOW_USER_ID` 和 `SIMNOW_PASS` 需相应改名。
+- `build.rs` 与 `codegen/parser.rs` / `codegen/mod.rs` 切换为直接消费纯 Rust `SdkIr`，不再调用 `clang-sys` 或 `bindgen`
+- `codegen/generator.rs` 将字符指针转换由硬编码 `i8` 统一升级为 `std::os::raw::c_char`，提升 ARM64 Linux 等平台兼容性
+- `codegen/errors.rs` 接入 UTF-8 / GB18030 自动编码识别，兼容原生 GB18030 编码的 `error.xml`
+
+### Fixed
+- `openctp` 示例固定使用 CTP v6.7.2 绑定，匹配随附 TTS 库的创建接口和私有流订阅签名。修正 Sim 模式下行情库的相对路径及 Windows SDK 目录名。
+- 仓库根目录的 `cargo build` 默认只构建 `ctp2rs`，避免合并不同示例的 SDK feature，也避免在 Windows 上构建仅支持 Linux 和 macOS 的 LocalCTP 示例。示例可通过 `cargo build -p <包名>` 单独构建。
+
+### Removed
+- 移除 CTP v6.7.11 的 Cargo feature、Linux 和 Windows SDK 文件，以及 `channel` 和 `openctp` 示例中的对应分支。使用该版本的项目升级时，请同步切换 SDK feature 和运行时动态库。
+- 从 `ctp-dyn/Cargo.toml` 的 `[build-dependencies]` 中彻底移除 `clang-sys`、`clang`、`bindgen`、`regex`
+
+
 ## [0.1.11] - 2026-12-05
 
 正式版本发布，汇总自 `0.1.9` 以来的全部预发布变更（`0.1.10-alpha*` / `0.1.11-alpha*`，详见下方各 Unreleased 条目）。

@@ -1,11 +1,11 @@
 # Channel Sample 
 
-使用 channel 来实现行情获取的 sample 
+使用 channel 接收行情回调。示例使用 CTP v6.7.13 头文件构建，运行时加载仓库中对应平台的 v6.7.13 行情动态库。
 
 ## Run
 ```shell
 > cd examples/channel/
-> SIMNOW_USER_ID={your_simnow_account_id} RUST_LOG=debug cargo run
+> SIMNOW_USER_0={your_simnow_account_id} RUST_LOG=debug cargo run
 ```
 
 ## Output

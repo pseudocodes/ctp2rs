@@ -1,3 +1,5 @@
 [workspace]
 members = ["ctp-dyn", "ctp-vt", "examples/*"]
+# Build examples individually with -p to avoid unifying incompatible SDK features.
+default-members = ["ctp-dyn"]
 resolver = "2"

@@ -12,6 +12,4 @@ env_logger = "0.11.5"
 
 [features]
 default = ["ctp_v6_7_13"]
-# Re-export dependency features so we can use `#[cfg(feature = "...")]` locally
 ctp_v6_7_13 = ["ctp2rs/v1alpha1", "ctp2rs/ctp_v6_7_13"]
-ctp_v6_7_2 = ["ctp2rs/v1alpha1", "ctp2rs/ctp_v6_7_2"]

@@ -53,77 +53,58 @@ fn create_config_for_environment(
     user_id: String,
     password: String,
 ) -> CtpAccountConfig {
-    let base_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    let base_path = std::path::Path::new(&base_dir);
+    let base_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
 
-    match env {
+    // 两种环境共用 OpenCTP v6.7.2 交易库，分别选择行情库和前置地址。
+    #[cfg(target_os = "macos")]
+    let td_dynlib_path = base_path.join("tts/v6_7_2/mac_arm64/thosttraderapi_se.dylib");
+    #[cfg(target_os = "linux")]
+    let td_dynlib_path = base_path.join("tts/v6_7_2/lin64/thosttraderapi_se.so");
+    #[cfg(target_os = "windows")]
+    let td_dynlib_path = base_path.join("tts/v6_7_2/win64/thosttraderapi_se.dll");
+
+    let (md_dynlib_path, md_front_address, td_front_address) = match env {
         Environment::Sim => {
-            // 仿真环境配置
+            // SimNow 行情从仓库的 CTP v6.7.2 目录加载。
             #[cfg(target_os = "macos")]
-            let md_dynlib_path = base_path.join("../../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_MacOS_20231016/thostmduserapi_se.framework/thostmduserapi_se");
-            #[cfg(all(target_os = "linux", not(any(feature = "ctp_v6_7_11", feature = "ctp_v6_7_13"))))]
-            let md_dynlib_path = base_path.join("../../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_20230913_api_traderapi_se_linux64/thostmduserapi_se.so");
-            #[cfg(all(target_os = "linux", feature = "ctp_v6_7_11"))]
-            let md_dynlib_path = base_path.join("../../../ctp-dyn/api/ctp/v6.7.11/v6.7.11_20250617_api_traderapi_se_linux64/thostmduserapi_se.so");
-            #[cfg(all(target_os = "linux", feature = "ctp_v6_7_13"))]
-            let md_dynlib_path = base_path.join("../../../ctp-dyn/api/ctp/v6.7.13/v6.7.13_20260225_api_traderapi_se_linux64/thostmduserapi_se.so");
-
-            #[cfg(all(target_os = "windows", not(any(feature = "ctp_v6_7_11", feature = "ctp_v6_7_13"))))]
-            let md_dynlib_path = base_path.join("../../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_20230913_api_traderapi_se_win64/thostmduserapi_se.dll");
-            #[cfg(all(target_os = "windows", feature = "ctp_v6_7_11"))]
-            let md_dynlib_path = base_path.join("../../../ctp-dyn/api/ctp/v6.7.11/v6.7.11_20250617_traderapi64_se_windows/thostmduserapi_se.dll");
-            #[cfg(all(target_os = "windows", feature = "ctp_v6_7_13"))]
-            let md_dynlib_path = base_path.join(
-                "../../../ctp-dyn/api/ctp/v6.7.13/v6.7.13_20260225_winApi/thostmduserapi_se.dll",
-            );
-
-            #[cfg(target_os = "macos")]
-            let td_dynlib_path = base_path.join("tts/v6_7_2/mac_arm64/thosttraderapi_se.dylib");
+            let md = "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_MacOS_20231016/thostmduserapi_se.framework/thostmduserapi_se";
             #[cfg(target_os = "linux")]
-            let td_dynlib_path = base_path.join("tts/v6_7_2/lin64/thosttraderapi_se.so");
+            let md = "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_20230913_api_traderapi_se_linux64/thostmduserapi_se.so";
             #[cfg(target_os = "windows")]
-            let td_dynlib_path = base_path.join("tts/v6_7_2/win64/thosttraderapi_se.dll");
+            let md = "../../ctp-dyn/api/ctp/v6.7.2/v6.7.2_20230913_api_traderapi64_se_windows/thostmduserapi_se.dll";
 
-            CtpAccountConfig {
-                md_user_id: user_id.clone(),
-                md_front_address: "tcp://182.254.243.31:30011".to_string(), // SimNow 仿真环境
-                md_dynlib_path,
-                td_user_id: user_id,
-                td_password: password,
-                td_app_id: "simnow_client_test".to_string(),
-                td_auth_code: "0000000000000000".to_string(),
-                td_front_address: "tcp://121.37.90.193:20002".to_string(), // OPENCTP 仿真环境
-                td_dynlib_path,
-            }
+            (
+                base_path.join(md),
+                "tcp://182.254.243.31:30011",
+                "tcp://121.37.90.193:20002",
+            )
         }
         Environment::Tts => {
-            // 7x24小时模拟环境配置
             #[cfg(target_os = "macos")]
-            let md_dynlib_path = base_path.join("tts/v6_7_2/mac_arm64/thostmduserapi_se.dylib");
+            let md = "tts/v6_7_2/mac_arm64/thostmduserapi_se.dylib";
             #[cfg(target_os = "linux")]
-            let md_dynlib_path = base_path.join("tts/v6_7_2/lin64/thostmduserapi_se.so");
+            let md = "tts/v6_7_2/lin64/thostmduserapi_se.so";
             #[cfg(target_os = "windows")]
-            let md_dynlib_path = base_path.join("tts/v6_7_2/win64/thostmduserapi_se.dll");
+            let md = "tts/v6_7_2/win64/thostmduserapi_se.dll";
 
-            #[cfg(target_os = "macos")]
-            let td_dynlib_path = base_path.join("tts/v6_7_2/mac_arm64/thosttraderapi_se.dylib");
-            #[cfg(target_os = "linux")]
-            let td_dynlib_path = base_path.join("tts/v6_7_2/lin64/thosttraderapi_se.so");
-            #[cfg(target_os = "windows")]
-            let td_dynlib_path = base_path.join("tts/v6_7_2/win64/thosttraderapi_se.dll");
-
-            CtpAccountConfig {
-                md_user_id: user_id.clone(),
-                md_front_address: "tcp://121.37.80.177:20004".to_string(), // TTS 7x24 环境
-                md_dynlib_path,
-                td_user_id: user_id,
-                td_password: password,
-                td_app_id: "simnow_client_test".to_string(),
-                td_auth_code: "0000000000000000".to_string(),
-                td_front_address: "tcp://121.37.80.177:20002".to_string(), // TTS 7x24 环境
-                td_dynlib_path,
-            }
+            (
+                base_path.join(md),
+                "tcp://121.37.80.177:20004",
+                "tcp://121.37.80.177:20002",
+            )
         }
+    };
+
+    CtpAccountConfig {
+        md_user_id: user_id.clone(),
+        md_front_address: md_front_address.to_string(),
+        md_dynlib_path,
+        td_user_id: user_id,
+        td_password: password,
+        td_app_id: "simnow_client_test".to_string(),
+        td_auth_code: "0000000000000000".to_string(),
+        td_front_address: td_front_address.to_string(),
+        td_dynlib_path,
     }
 }
 
