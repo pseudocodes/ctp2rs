@@ -146,8 +146,10 @@ pub fn run_td(config: CtpAccountConfig) {
         config,
     };
     let tdspi_box = Box::new(base_tdspi);
+    // 本例常驻至进程退出，SPI 持有 Arc 用于反向请求。注册只借用指针，Box 仍归本线程管理。
+    // 若改为可退出循环，先停发并等反向请求返回，再在本线程 release()，确认回调停止后
+    // 用原指针执行一次 Box::from_raw 回收 SPI。不要在回调里关闭或额外调用 CTP join()。
     let tdspi_ptr = Box::into_raw(tdspi_box);
-    let tdspi_ptr2 = tdspi_ptr.clone();
     println!("td get_api_version: {}", tdapi.get_api_version());
 
     tdapi.register_front(&front_address);
@@ -164,5 +166,4 @@ pub fn run_td(config: CtpAccountConfig) {
         println!("td loop");
         thread::sleep(Duration::from_secs(10));
     }
-    // let _ = unsafe { Box::from_raw(tdspi_ptr2) };
 }

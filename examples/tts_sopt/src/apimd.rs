@@ -108,8 +108,10 @@ pub fn run_md() {
 
     mdapi.register_front("tcp://trading.openctp.cn:30011"); // tts 7x24 md
 
+    // 本例常驻至进程退出，SPI 持有 Arc 用于反向请求。注册只借用指针，Box 仍归本线程管理。
+    // 若改为可退出循环，先停发并等反向请求返回，再在本线程 release()，确认回调停止后
+    // 用原指针执行一次 Box::from_raw 回收 SPI。不要在回调里关闭或额外调用 CTP join()。
     let mdspi_ptr = Box::into_raw(mdspi_box) as *mut dyn MdSpi;
-    let mdspi_ptr2 = mdspi_ptr.clone();
 
     mdapi.register_spi(mdspi_ptr);
 
@@ -121,5 +123,4 @@ pub fn run_md() {
         println!("md loop");
         thread::sleep(Duration::from_secs(10));
     }
-    // let _ = unsafe { Box::from_raw(mdspi_ptr2) };
 }

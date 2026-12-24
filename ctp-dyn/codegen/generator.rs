@@ -50,6 +50,15 @@ fn generate_api_struct_def(kind: ApiKind) -> String {
     let spi_class = kind.spi_class();
     format!(
         r#"
+/// # 生命周期
+///
+/// 调用者持有 SPI，通常在 `init()` 前通过 [`Self::register_spi`] 注册一次。
+/// 关闭时先停止业务请求和回调中的反向请求，等已发起的调用返回，再由外部控制线程
+/// 调用 [`Self::release`] 或销毁最后一个 API 句柄。确认回调全部结束后才能回收用户 SPI。
+///
+/// 若尚未显式释放，`Drop` 会注销 SPI 并调用原厂 `Release`。随后它回收库内的
+/// `SpiExt` 并卸载动态库。使用 `Arc` 时，由最后一个强引用触发析构。
+/// [`Self::join`] 只用于等待线程，常规关闭流程请省略它。
 #[derive(Debug)]
 pub struct {api_name} {{
     pub api_ptr: *mut {api_class},
@@ -96,7 +105,17 @@ fn generate_general(kind: ApiKind, m: &MethodInfo, config: &CodegenConfig) -> St
     let api_class = kind.api_class();
     let cpp_name = &m.cpp_name;
     let rust_name = &m.rust_name;
-    let comment = &m.comment;
+    let comment = if cpp_name == "Join" {
+        r#"/// 阻塞等待原厂接口线程退出，返回值由所用 SDK 决定。此调用不会主动停止线程或销毁 API。
+    ///
+    /// CTP 6.7.13 Linux 的 `Release` 内部也会等待同一线程。请勿重复 `join()`、
+    /// 在回调线程中调用它，或与 [`Self::release`] 并发或串联使用。
+    /// `join()` 返回不会标记 API 已释放，后续 `Drop` 仍会调用原厂 `Release`，
+    /// 可能重复等待同一线程。需要正常析构的程序应使用业务循环和 `release()` 或 `Drop`。
+    /// 仅凭 `join()` 返回无法判断何时可以回收 SPI。"#
+    } else {
+        &m.comment
+    };
 
     // 构建参数列表
     let mut arg_parts: Vec<String> = vec!["&self".to_string()];
@@ -145,21 +164,21 @@ fn generate_register_spi(kind: ApiKind, m: &MethodInfo) -> String {
     let spi_trait = kind.spi_name();
     let arg_name = &m.params[0].rust_name;
 
-    let safety_doc = format!(
-        r#"    /// # Safety
-    ///
-    /// `{arg_name}` 必须指向一个通过 `Box::into_raw(Box::new(...))` 创建的有效 `dyn {spi_trait}` 对象。
-    /// 调用者需确保该 SPI 对象在以下时间段内保持有效（不被释放）：
-    /// - 从调用 `register_spi` 开始，直到下一次调用 `register_spi`（届时旧 SPI 会被自动释放）
-    /// - 或直到所属的 API 对象被 Drop
-    ///
-    /// 若 SPI 回调中持有 API 指针以实现双向调用，需确保 API 的生命周期长于 SPI。
-    /// 典型用法：通过 `Box::into_raw` 创建裸指针传入，由内部自动管理释放。"#
-    );
-
     format!(
         r#"    {comment}
-{safety_doc}
+    ///
+    /// # SPI 所有权
+    ///
+    /// `{arg_name}` 指向调用者管理的 `{spi_trait}`。库只持有非拥有型指针，
+    /// 重新注册和 API 析构只回收库创建的桥接对象。调用者可保留 `Box`，
+    /// 通过 `api.register_spi(&raw mut *spi)` 注册，等 API 关闭且回调停止后再销毁它。
+    ///
+    /// 从注册到最后一次回调返回，必须保证 SPI 地址稳定、对象有效，且回调的
+    /// `&mut self` 访问独占。建议在 `init()` 前注册一次。重新注册会立即回收旧桥接对象，
+    /// 调用者须事先确保没有并发注册或仍可能使用旧指针的回调。
+    ///
+    /// 若 SPI 持有 API 的 `Arc` 用于反向调用，外部线程应保留一个强引用并显式
+    /// [`释放 API`](Self::release)，避免最后一个未关闭的句柄在回调线程析构。
     pub fn register_spi(&self, {arg_name}: *mut dyn {spi_trait}) {{
         let spi_ptr = Box::into_raw(Box::new({spi_class}Ext::new({arg_name})));
         let last_spi_ptr = self.spi_ptr.swap(spi_ptr, Ordering::AcqRel);
@@ -168,7 +187,7 @@ fn generate_register_spi(kind: ApiKind, m: &MethodInfo) -> String {
         }}
         if !last_spi_ptr.is_null() {{
             unsafe {{
-                let _ = Box::from_raw(last_spi_ptr); // 释放动态分配的内存
+                let _ = Box::from_raw(last_spi_ptr); // 仅回收旧 SpiExt，用户 SPI 由调用者管理
             }}
         }}
     }}
@@ -185,6 +204,14 @@ fn generate_release(kind: ApiKind, m: &MethodInfo) -> String {
 
     format!(
         r#"    {comment}
+    ///
+    /// 先停发请求（包括 SPI 反向调用）并等待在途调用返回，再由一个外部控制线程关闭。
+    /// 不要在 SPI 回调内调用，也不要与 [`Self::join`] 配合使用。
+    /// 释放后所有共享句柄都必须停止访问原厂对象，即使仍持有 `Arc`。
+    ///
+    /// 重复调用只会跳过原厂 `Release`，不会等待另一个线程完成关闭。
+    /// 由执行关闭的线程在原厂返回且确认回调停止后安排回收用户 SPI。
+    /// 随后的 `Drop` 只回收桥接对象并卸载动态库。
     pub fn release(&self) {{
         // 只调用一次底层 Release
         if !self.released.swap(true, Ordering::SeqCst) {{
@@ -298,6 +325,8 @@ fn generate_spi_trait(kind: ApiKind, methods: &[MethodInfo], config: &CodegenCon
 
     format!(
         r#"
+/// 调用者负责保持 SPI 存活。回调期间可以反向调用 API，但应将关闭操作交给外部线程。
+/// 传入的借用数据只在当前回调内有效，需要跨线程或延后处理时请复制。
 pub trait {spi_name}: Send {{{entries}
 }}"#
     )

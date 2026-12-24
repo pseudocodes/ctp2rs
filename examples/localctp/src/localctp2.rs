@@ -1,3 +1,7 @@
+//! 本例将 SPI 自身的地址注册给它持有的 API，sim 主线程持有 Arc 至进程退出。
+//! 指针来自 Arc 内部，不能用 Box::from_raw 回收。回调取得 &mut self 期间须保证独占访问。
+//! 若改为主动退出，先停止并等待反向请求，在回调线程外 release()，确认回调结束后再释放 Arc。
+//! 不要在回调内销毁最后一个所有者，也不要将 CTP join() 与 Release 或 Drop 串联。
 use std::{
     sync::{atomic::AtomicBool, Arc},
     vec,

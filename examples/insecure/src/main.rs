@@ -285,7 +285,6 @@ fn main() {
     };
     let tdspi_box = Box::new(base_tdspi);
     let tdspi_ptr = Box::into_raw(tdspi_box);
-    let _tdspi_ptr2 = tdspi_ptr.clone();
     println!("get_api_version: {}", tdapi.get_api_version());
 
     tdapi.register_front("tcp://182.254.243.31:40001"); // simnow 7x24 td
@@ -298,5 +297,7 @@ fn main() {
 
     println!("tdapi init");
 
+    // 此 Linux 实验自定义了 TraderApi，没有 ctp2rs 的 Drop。SPI 和桥接对象留至进程退出。
+    // join() 仅等待原厂线程，返回后不能据此回收 SPI。常规关闭请参见 examples/trader。
     tdapi.join();
 }

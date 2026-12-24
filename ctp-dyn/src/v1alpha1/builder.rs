@@ -190,11 +190,9 @@ impl Default for MdApi {
     }
 }
 
-/// Drop 释放顺序（若已显式 release() 则跳过 1、2，避免触碰悬垂 api_ptr）：
-/// 1. 注销 SPI 回调（RegisterSpi(null)），防止后续回调触发
-/// 2. 调用 CTP Release 等待内部线程退出，确保无回调在飞行中
-/// 3. 释放 SPI 包装对象内存（此时可安全释放）
-/// 4. 卸载动态库
+/// 未显式释放时，最后一个 API 所有者在回调线程外注销 SPI 并调用原厂 Release。
+/// 显式 release() 后跳过这两步。两条路径都只回收 SpiExt，用户 SPI 由调用者回收。
+/// join() 不设置 released 标志，不能用来替代关闭或与自动析构串联。
 impl Drop for MdApi {
     fn drop(&mut self) {
         let spi_ptr = self.spi_ptr.load(Ordering::Acquire);
@@ -215,7 +213,7 @@ impl Drop for MdApi {
                 ((*(*self.api_ptr).vtable_).CThostFtdcMdApi_Release)(self.api_ptr);
             }
         }
-        // 3. 此时内部线程已退出，安全释放 SPI 内存
+        // 3. 回调必须已停止。这里只回收库内的 SpiExt。
         if !spi_ptr.is_null() {
             unsafe {
                 let _ = Box::from_raw(spi_ptr);
@@ -580,11 +578,9 @@ impl TraderApiBuilder {
     }
 }
 
-/// Drop 释放顺序（若已显式 release() 则跳过 1、2，避免触碰悬垂 api_ptr）：
-/// 1. 注销 SPI 回调（RegisterSpi(null)），防止后续回调触发
-/// 2. 调用 CTP Release 等待内部线程退出，确保无回调在飞行中
-/// 3. 释放 SPI 包装对象内存（此时可安全释放）
-/// 4. 卸载动态库
+/// 未显式释放时，最后一个 API 所有者在回调线程外注销 SPI 并调用原厂 Release。
+/// 显式 release() 后跳过这两步。两条路径都只回收 SpiExt，用户 SPI 由调用者回收。
+/// join() 不设置 released 标志，不能用来替代关闭或与自动析构串联。
 impl Drop for TraderApi {
     fn drop(&mut self) {
         let spi_ptr = self.spi_ptr.load(Ordering::Acquire);
@@ -605,7 +601,7 @@ impl Drop for TraderApi {
                 ((*(*self.api_ptr).vtable_).CThostFtdcTraderApi_Release)(self.api_ptr);
             }
         }
-        // 3. 此时内部线程已退出，安全释放 SPI 内存
+        // 3. 回调必须已停止。这里只回收库内的 SpiExt。
         if !spi_ptr.is_null() {
             unsafe {
                 let _ = Box::from_raw(spi_ptr);

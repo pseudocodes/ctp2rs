@@ -65,12 +65,12 @@ struct ChannelTraderSpi {
 impl TraderSpi for ChannelTraderSpi {
     fn on_front_connected(&mut self) {
         debug!("on_front_connected");
-        self.tx.send(TdEvent::FrontConnected).unwrap();
+        let _ = self.tx.send(TdEvent::FrontConnected);
     }
 
     fn on_front_disconnected(&mut self, n_reason: i32) {
         debug!("on_front_disconnected: {n_reason}");
-        self.tx.send(TdEvent::FrontDisconnected(n_reason)).unwrap();
+        let _ = self.tx.send(TdEvent::FrontDisconnected(n_reason));
     }
 
     fn on_rsp_error(
@@ -91,12 +91,10 @@ impl TraderSpi for ChannelTraderSpi {
         b_is_last: bool,
     ) {
         debug!("on_rsp_authenticate");
-        self.tx
-            .send(TdEvent::RspAuthenticate {
-                rsp_info: p_rsp_info.cloned(),
-                is_last: b_is_last,
-            })
-            .unwrap();
+        let _ = self.tx.send(TdEvent::RspAuthenticate {
+            rsp_info: p_rsp_info.cloned(),
+            is_last: b_is_last,
+        });
     }
 
     fn on_rsp_user_login(
@@ -107,13 +105,11 @@ impl TraderSpi for ChannelTraderSpi {
         b_is_last: bool,
     ) {
         debug!("on_rsp_user_login");
-        self.tx
-            .send(TdEvent::RspUserLogin {
-                rsp_user_login: p_rsp_user_login.cloned(),
-                rsp_info: p_rsp_info.cloned(),
-                is_last: b_is_last,
-            })
-            .unwrap();
+        let _ = self.tx.send(TdEvent::RspUserLogin {
+            rsp_user_login: p_rsp_user_login.cloned(),
+            rsp_info: p_rsp_info.cloned(),
+            is_last: b_is_last,
+        });
     }
 
     fn on_rsp_settlement_info_confirm(
@@ -124,12 +120,10 @@ impl TraderSpi for ChannelTraderSpi {
         b_is_last: bool,
     ) {
         debug!("on_rsp_settlement_info_confirm");
-        self.tx
-            .send(TdEvent::RspSettlementInfoConfirm {
-                rsp_info: p_rsp_info.cloned(),
-                is_last: b_is_last,
-            })
-            .unwrap();
+        let _ = self.tx.send(TdEvent::RspSettlementInfoConfirm {
+            rsp_info: p_rsp_info.cloned(),
+            is_last: b_is_last,
+        });
     }
 
     fn on_rsp_qry_trading_account(
@@ -140,13 +134,11 @@ impl TraderSpi for ChannelTraderSpi {
         b_is_last: bool,
     ) {
         debug!("on_rsp_qry_trading_account");
-        self.tx
-            .send(TdEvent::RspQryTradingAccount {
-                account: p_trading_account.cloned(),
-                rsp_info: p_rsp_info.cloned(),
-                is_last: b_is_last,
-            })
-            .unwrap();
+        let _ = self.tx.send(TdEvent::RspQryTradingAccount {
+            account: p_trading_account.cloned(),
+            rsp_info: p_rsp_info.cloned(),
+            is_last: b_is_last,
+        });
     }
 
     fn on_rsp_qry_investor_position(
@@ -157,13 +149,11 @@ impl TraderSpi for ChannelTraderSpi {
         b_is_last: bool,
     ) {
         debug!("on_rsp_qry_investor_position");
-        self.tx
-            .send(TdEvent::RspQryInvestorPosition {
-                position: p_investor_position.cloned(),
-                rsp_info: p_rsp_info.cloned(),
-                is_last: b_is_last,
-            })
-            .unwrap();
+        let _ = self.tx.send(TdEvent::RspQryInvestorPosition {
+            position: p_investor_position.cloned(),
+            rsp_info: p_rsp_info.cloned(),
+            is_last: b_is_last,
+        });
     }
 
     fn on_rsp_qry_order(
@@ -174,13 +164,11 @@ impl TraderSpi for ChannelTraderSpi {
         b_is_last: bool,
     ) {
         debug!("on_rsp_qry_order");
-        self.tx
-            .send(TdEvent::RspQryOrder {
-                order: p_order.cloned(),
-                rsp_info: p_rsp_info.cloned(),
-                is_last: b_is_last,
-            })
-            .unwrap();
+        let _ = self.tx.send(TdEvent::RspQryOrder {
+            order: p_order.cloned(),
+            rsp_info: p_rsp_info.cloned(),
+            is_last: b_is_last,
+        });
     }
 
     fn on_rsp_qry_trade(
@@ -191,13 +179,11 @@ impl TraderSpi for ChannelTraderSpi {
         b_is_last: bool,
     ) {
         debug!("on_rsp_qry_trade");
-        self.tx
-            .send(TdEvent::RspQryTrade {
-                trade: p_trade.cloned(),
-                rsp_info: p_rsp_info.cloned(),
-                is_last: b_is_last,
-            })
-            .unwrap();
+        let _ = self.tx.send(TdEvent::RspQryTrade {
+            trade: p_trade.cloned(),
+            rsp_info: p_rsp_info.cloned(),
+            is_last: b_is_last,
+        });
     }
 }
 
@@ -255,15 +241,14 @@ fn run_trader() {
     let dynlib_path = dynlib_path();
     println!("td dynlib_path: {}", dynlib_path.to_string_lossy());
 
-    let tdapi = TraderApi::create_api(&dynlib_path, "./td_", true);
-
-    let tdapi = Arc::new(tdapi);
+    let (tx, events) = mpsc::sync_channel(1024);
+    // 调用者保留 Box。异常展开时也按接收端、API、用户 SPI 的顺序析构。
+    let mut spi = Box::new(ChannelTraderSpi { tx });
+    let tdapi = Arc::new(TraderApi::create_api(&dynlib_path, "./td_", true));
+    let rx = events;
     println!("td get_api_version: {}", tdapi.get_api_version());
 
-    let (tx, rx) = mpsc::sync_channel(1024);
-    let tdspi_ptr = Box::into_raw(Box::new(ChannelTraderSpi { tx })) as *mut dyn TraderSpi;
-
-    tdapi.register_spi(tdspi_ptr);
+    tdapi.register_spi(&raw mut *spi);
     tdapi.register_front(&config.front_address);
 
     tdapi.subscribe_private_topic(THOST_TE_RESUME_TYPE::THOST_TERT_QUICK, 1);
@@ -465,9 +450,12 @@ fn run_trader() {
         }
     }
 
+    // 只有主线程发送请求。断开接收端，让阻塞在 send 的回调退出，再执行 Release。
+    // 原厂关闭路径已等待线程，勿额外调用 CTP join()。
+    drop(rx);
     tdapi.release();
-    // release() 后 CTP 内部线程已退出，回收自定义 SPI 对象安全
-    let _ = unsafe { Box::from_raw(tdspi_ptr) };
+    // 关闭完成、回调停止后由调用者回收 SPI。API 的 Drop 会跳过重复 Release。
+    drop(spi);
 }
 
 fn main() {

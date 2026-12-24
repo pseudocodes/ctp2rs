@@ -38,12 +38,12 @@ pub struct ChannelSpi {
 impl MdSpi for ChannelSpi {
     fn on_front_connected(&mut self) {
         debug!("on_front_connected");
-        self.tx.send(MdEvent::FrontConnected).unwrap();
+        let _ = self.tx.send(MdEvent::FrontConnected);
     }
 
     fn on_front_disconnected(&mut self, reason: i32) {
         debug!("on_front_disconnected {}", reason);
-        self.tx.send(MdEvent::FrontDisconnected(reason)).unwrap();
+        let _ = self.tx.send(MdEvent::FrontDisconnected(reason));
     }
 
     fn on_heart_beat_warning(&mut self, time_lapse: i32) {
@@ -58,14 +58,12 @@ impl MdSpi for ChannelSpi {
         is_last: bool,
     ) {
         debug!("on_rsp_user_login");
-        self.tx
-            .send(MdEvent::RspUserLogin {
-                rsp_user_login: rsp_user_login.cloned(),
-                rsp_info: rsp_info.cloned(),
-                request_id,
-                is_last,
-            })
-            .unwrap();
+        let _ = self.tx.send(MdEvent::RspUserLogin {
+            rsp_user_login: rsp_user_login.cloned(),
+            rsp_info: rsp_info.cloned(),
+            request_id,
+            is_last,
+        });
     }
 
     fn on_rsp_error(
@@ -93,25 +91,21 @@ impl MdSpi for ChannelSpi {
                 .InstrumentID
                 .to_string()
         );
-        self.tx
-            .send(MdEvent::RspSubMarketData {
-                specific_instrument: specific_instrument.cloned(),
-                rsp_info: rsp_info.cloned(),
-                request_id,
-                is_last,
-            })
-            .unwrap();
+        let _ = self.tx.send(MdEvent::RspSubMarketData {
+            specific_instrument: specific_instrument.cloned(),
+            rsp_info: rsp_info.cloned(),
+            request_id,
+            is_last,
+        });
     }
 
     fn on_rtn_depth_market_data(
         &mut self,
         depth_market_data: Option<&CThostFtdcDepthMarketDataField>,
     ) {
-        self.tx
-            .send(MdEvent::RtnDepthMarketData {
-                depth_market_data: depth_market_data.cloned(),
-            })
-            .unwrap();
+        let _ = self.tx.send(MdEvent::RtnDepthMarketData {
+            depth_market_data: depth_market_data.cloned(),
+        });
     }
 }
 
@@ -139,21 +133,16 @@ pub fn run_channel_md() {
     let dynlib_path = Path::new(base_dir).join(dynlib_path);
     println!("{}", dynlib_path.as_os_str().to_string_lossy());
 
+    let (tx, events) = mpsc::sync_channel(1024);
+    // 按局部变量声明的逆序析构，包括下面的提前 return：
+    // 先断开接收端，解除回调中可能阻塞的 send，再由 MdApi::drop 关闭 API，最后回收 SPI。
+    let mut spi = Box::new(ChannelSpi { tx });
     let mdapi = MdApi::create_api(dynlib_path, "./md_", false, false, true);
-
-    let (tx, rx) = mpsc::sync_channel(1024);
-    let mdspi = ChannelSpi { tx };
-    let mdspi_box = Box::new(mdspi);
+    let rx = events;
 
     println!("get_api_version: {}", mdapi.get_api_version());
-
     mdapi.register_front("tcp://182.254.243.31:30011");
-
-    let mdspi_ptr = Box::into_raw(mdspi_box) as *mut dyn MdSpi;
-    let mdspi_ptr2 = mdspi_ptr.clone();
-
-    mdapi.register_spi(mdspi_ptr);
-
+    mdapi.register_spi(&raw mut *spi);
     mdapi.init();
 
     println!("mdapi init");
@@ -211,8 +200,7 @@ pub fn run_channel_md() {
             _ => debug!("Got event: {:?}", event),
         }
     }
-    mdapi.join();
-    let _ = unsafe { Box::from_raw(mdspi_ptr2) };
+    // 这里依靠 Drop 调用原厂 Release，无需额外调用 CTP join()。
 }
 
 fn main() {

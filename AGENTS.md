@@ -67,6 +67,18 @@ ctp2rs/
 
 需要将 SPI 回调转换为事件时，参考 `examples/channel` 或 `examples/localctp` 中的通道实现。
 
+## SPI 所有权与关闭顺序
+
+以下规则同时适用于 `MdApi` 和 `TraderApi`。保留 `register_spi` 的裸指针签名及 `release(&self)`、`join(&self)` 接口。
+
+- 调用者拥有用户 SPI。通常在 `init()` 前注册一次，保证地址稳定、回调对 `&mut self` 的访问独占。库只回收 `SpiExt`。替换注册会立即回收旧桥接对象，必须先确保旧回调已停止且不会再次进入。
+- 优先保留 `Box` 并传入 `&raw mut *spi`。若使用 `Box::into_raw`，由原所有者在确认回调停止后用原指针执行一次 `Box::from_raw`。从 `Arc` 或借用取得的指针不能这样回收。
+- 正常关闭时，先停止新请求和 SPI 反向请求，等在途调用返回，解除可能阻塞回调的通道等待，再由外部控制线程调用 `release()` 或让最后一个 API 句柄执行 `Drop`。确认回调全部结束后再销毁用户 SPI。提前返回和异常展开也应遵守这个顺序。
+- SPI 可以持有 `Arc<TraderApi>` 或 `Arc<MdApi>`。外部线程须保留强引用并协调关闭，避免在回调中调用 `release()`、`join()` 或销毁最后一个未关闭的 API 句柄。释放后所有句柄都应停止访问原厂对象。重复 `release()` 只防止重复释放，不能用作等待关闭完成的同步点。
+- 未显式释放时，`Drop` 注销 SPI 并调用原厂 `Release`。显式释放后，`Drop` 跳过这两步。两条路径最终都回收桥接对象并卸载动态库。
+- 常规示例省略 CTP `join()`。它只等待线程，不主动关闭，也不设置 `released`。已核对的 Linux CTP 6.7.13 在 `Release` 内部等待同一线程。避免重复 `join()` 或与 `release()`、隐式 `Drop` 串联或并发。Rust 的 `JoinHandle::join()` 等待应用线程，含义不同。
+- 参考 `examples/channel` 的自动析构和 `examples/trader` 的显式关闭。修改这些约定时同步检查 `codegen/generator.rs` 的生成注释和 `src/v1alpha1/builder.rs` 的两个 `Drop` 实现。
+
 ## 版本与 Feature Flag
 
 - 默认启用 `v1alpha1` 和 `ctp_v6_7_13`。关闭默认 feature 时，显式选择 API 层和一个 SDK 版本。只选择 API 层时会回退到 CTP v6.7.7。

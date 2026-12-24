@@ -166,16 +166,14 @@ pub fn create_localctp_and_spi(
     dynlib: &str,
     flow_path: &str,
 ) -> (Box<LocalCTP>, std::sync::mpsc::Receiver<TraderEvent>) {
-    let api = TraderApi::create_api(dynlib, flow_path);
-
     let (tx, rx) = std::sync::mpsc::sync_channel(1024);
-    let spi = ChannelTraderSpi { tx };
-    let spi_box = Box::new(spi);
-    let spi_ptr = Box::into_raw(spi_box) as *mut dyn TraderSpi;
-    api.register_spi(spi_ptr);
+    let mut spi = Box::new(ChannelTraderSpi { tx });
+    let api = TraderApi::create_api(dynlib, flow_path);
+    api.register_spi(&raw mut *spi);
 
     let localctp = LocalCTP {
         tdapi: Arc::new(api),
+        _spi: Some(spi),
     };
 
     (Box::new(localctp), rx)
@@ -190,13 +188,15 @@ pub struct InputOrderField {
 
 pub struct LocalCTP {
     pub tdapi: Arc<TraderApi>,
+    // 示例持有 SPI，字段按声明顺序析构。共享整个 LocalCTP，避免单独延长 API 的寿命。
+    _spi: Option<Box<ChannelTraderSpi>>,
 }
 
 impl LocalCTP {
     pub fn create<P: AsRef<Path>>(dynlib: P, flow_path: P) -> Self {
         let tdapi = TraderApi::create_api(dynlib, flow_path);
         let tdapi = Arc::new(tdapi);
-        LocalCTP { tdapi }
+        LocalCTP { tdapi, _spi: None }
     }
 
     pub fn insert_market_quote(&self, fq: &FakeMarketQuote) -> Result<(), std::ffi::NulError> {
@@ -353,7 +353,7 @@ pub async fn query(ctp_account: &CtpAccountConfig) {
 
     // 将同步 Receiver 桥接到 tokio 异步任务
     let (async_tx, mut async_rx) = mpsc::unbounded_channel();
-    tokio::task::spawn_blocking(move || {
+    let forwarder = tokio::task::spawn_blocking(move || {
         while let Ok(event) = spi_rx.recv() {
             if async_tx.send(event).is_err() {
                 break;
@@ -394,9 +394,7 @@ pub async fn query(ctp_account: &CtpAccountConfig) {
     info!("开始输入行情");
     let shared_api = Arc::new(localctp);
     let api_clone: Arc<Box<LocalCTP>> = shared_api.clone();
-    tokio::spawn(async move {
-        simulate_market_data(api_clone).await;
-    });
+    let producer = tokio::spawn(simulate_market_data(api_clone));
 
     time::sleep(Duration::from_millis(1000)).await;
     insert_limit_order(shared_api.clone(), ctp_account).await;
@@ -459,4 +457,13 @@ pub async fn query(ctp_account: &CtpAccountConfig) {
             }
         }
     }
+
+    // 先停止后台行情请求并等待任务退出，再由控制端关闭 API。这里无需 CTP join()。
+    producer.abort();
+    let _ = producer.await;
+    drop(async_rx);
+    shared_api.tdapi.release();
+    // 回调停止后销毁示例持有的 SPI，关闭发送端，让阻塞在 recv 的转发线程退出。
+    drop(shared_api);
+    let _ = forwarder.await;
 }
