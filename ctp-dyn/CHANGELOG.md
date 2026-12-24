@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.1] - 2026-12-24
+
+### Removed
+- 移除已不再使用的 `ctp-dyn/src/wrapper.hpp`（纯 Rust 头文件解析器已直接从 SDK 目录读取 `ThostFtdcMdApi.h` 与 `ThostFtdcTraderApi.h`，不再需要旧版 `clang`/`bindgen` 单入口包装头文件）。
+
+
 ## [0.2.0] - 2026-12-18
 
 正式版本发布。本次发布将 CTP 头文件解析与绑定生成全面迁移到纯 Rust 实现，构建 `ctp2rs` 无需额外安装 LLVM 或 `libclang`，并新增可选的 CTP v6.7.16 支持。运行时仍需提供与所选 SDK 匹配的动态库。
