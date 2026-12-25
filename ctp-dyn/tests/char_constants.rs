@@ -1,3 +1,5 @@
+#![allow(non_upper_case_globals)]
+
 use ctp2rs::v1alpha1::{
     CThostFtdcInputOrderField, THOST_FTDC_D_Buy, THOST_FTDC_D_Sell, THOST_FTDC_OF_Open,
 };

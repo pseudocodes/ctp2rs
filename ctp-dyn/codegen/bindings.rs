@@ -20,7 +20,10 @@ pub fn generate_bindings_code(ir: &SdkIr) -> String {
         push_doc_comment(&mut out, &c.comment, "");
         match &c.value {
             ConstValue::Char(b) => {
-                out.push_str(&format!("pub const {}: {char_type} = {b};\n", c.name));
+                out.push_str(&format!(
+                    "pub const {}: {char_type} = {b}u8 as {char_type};\n",
+                    c.name
+                ));
             }
             ConstValue::Int(v) => {
                 if *v >= 0 && *v <= u32::MAX as i64 {
