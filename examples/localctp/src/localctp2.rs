@@ -13,7 +13,8 @@ use ctp2rs::{
     v1alpha1::{
         CThostFtdcDepthMarketDataField, CThostFtdcInputOrderField, CThostFtdcReqAuthenticateField,
         CThostFtdcReqUserLoginField, CThostFtdcRspInfoField, CThostFtdcRspUserLoginField,
-        CThostFtdcSpecificInstrumentField, MdApi, MdSpi, THOST_FTDC_CC_Immediately,
+        CThostFtdcSpecificInstrumentField, MdApi, MdSpi, TThostFtdcDirectionType,
+        TThostFtdcOffsetFlagType, THOST_FTDC_CC_Immediately,
         THOST_FTDC_FCC_NotForceClose, THOST_FTDC_HF_Speculation, THOST_FTDC_OPT_AnyPrice,
         THOST_FTDC_OPT_LimitPrice, THOST_FTDC_OST_AllTraded, THOST_FTDC_OST_Canceled,
         THOST_FTDC_OST_NoTradeNotQueueing, THOST_FTDC_OST_NoTradeQueueing,
@@ -79,8 +80,8 @@ impl MyTraderSpi {
         exchange: &str,
         price: f64,
         volume: i32,
-        direction: u8,
-        offset: u8,
+        direction: TThostFtdcDirectionType,
+        offset: TThostFtdcOffsetFlagType,
     ) -> Result<(), String> {
         let broker_id = "9999";
         let account = self.cfg.account.as_str();
@@ -96,20 +97,20 @@ impl MyTraderSpi {
         input.InvestorID.set_str(account);
         input.ExchangeID.set_str(exchange);
         input.InstrumentID.set_str(symbol);
-        input.Direction = direction as i8;
-        input.CombOffsetFlag[0] = offset as i8;
-        input.CombHedgeFlag[0] = THOST_FTDC_HF_Speculation as i8;
+        input.Direction = direction;
+        input.CombOffsetFlag[0] = offset;
+        input.CombHedgeFlag[0] = THOST_FTDC_HF_Speculation;
         input.LimitPrice = price;
         input.VolumeTotalOriginal = volume;
-        input.OrderPriceType = THOST_FTDC_OPT_LimitPrice as i8;
+        input.OrderPriceType = THOST_FTDC_OPT_LimitPrice;
         if input.LimitPrice == 0.0 {
-            input.OrderPriceType = THOST_FTDC_OPT_AnyPrice as i8;
+            input.OrderPriceType = THOST_FTDC_OPT_AnyPrice;
         }
-        input.TimeCondition = THOST_FTDC_TC_GFD as i8;
-        input.VolumeCondition = THOST_FTDC_VC_AV as i8;
+        input.TimeCondition = THOST_FTDC_TC_GFD;
+        input.VolumeCondition = THOST_FTDC_VC_AV;
         input.MinVolume = 1;
-        input.ContingentCondition = THOST_FTDC_CC_Immediately as i8;
-        input.ForceCloseReason = THOST_FTDC_FCC_NotForceClose as i8;
+        input.ContingentCondition = THOST_FTDC_CC_Immediately;
+        input.ForceCloseReason = THOST_FTDC_FCC_NotForceClose;
         input.IsAutoSuspend = 0;
         input.UserForceClose = 0;
         input.OrderRef.set_str(&format!("{order_ref}"));
@@ -264,7 +265,7 @@ impl TraderSpi for MyTraderSpi {
         let order_ref = order.OrderRef.to_string();
         let instrument_id = order.InstrumentID.to_string();
 
-        let order_status = match order.OrderStatus as u8 {
+        let order_status = match order.OrderStatus {
             THOST_FTDC_OST_AllTraded => "全部成交",
             THOST_FTDC_OST_PartTradedQueueing => "部分成交还在队列中",
             THOST_FTDC_OST_PartTradedNotQueueing => "部分成交不在队列中",

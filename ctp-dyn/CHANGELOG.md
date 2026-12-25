@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- 字符宏（如 `THOST_FTDC_D_Buy`）改用与 CTP `char` 字段相同的 `std::os::raw::c_char`，可直接赋值、比较和模式匹配。原先将这些常量存入 `u8` 的调用方可改用对应的 CTP 类型别名，字节接口处按需转换。结构体布局和宏的字节值保持一致。
+
 ## [0.2.1] - 2026-12-24
 
 ### Removed

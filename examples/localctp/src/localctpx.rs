@@ -180,8 +180,8 @@ pub fn create_localctp_and_spi(
 }
 
 pub struct InputOrderField {
-    pub direction: u8,
-    pub offset: u8,
+    pub direction: TThostFtdcDirectionType,
+    pub offset: TThostFtdcOffsetFlagType,
     pub price: f64,
     pub volume: i32,
 }
@@ -235,20 +235,20 @@ impl LocalCTP {
         input.InvestorID.assign_from_str(account);
         input.ExchangeID.assign_from_str(exchange);
         input.InstrumentID.assign_from_str(symbol);
-        input.Direction = order.direction as i8;
-        input.CombOffsetFlag[0] = order.offset as i8;
-        input.CombHedgeFlag[0] = THOST_FTDC_HF_Speculation as i8;
+        input.Direction = order.direction;
+        input.CombOffsetFlag[0] = order.offset;
+        input.CombHedgeFlag[0] = THOST_FTDC_HF_Speculation;
         input.LimitPrice = order.price;
         input.VolumeTotalOriginal = order.volume;
-        input.OrderPriceType = THOST_FTDC_OPT_LimitPrice as i8;
+        input.OrderPriceType = THOST_FTDC_OPT_LimitPrice;
         if input.LimitPrice == 0.0 {
-            input.OrderPriceType = THOST_FTDC_OPT_AnyPrice as i8;
+            input.OrderPriceType = THOST_FTDC_OPT_AnyPrice;
         }
-        input.TimeCondition = THOST_FTDC_TC_GFD as i8;
-        input.VolumeCondition = THOST_FTDC_VC_AV as i8;
+        input.TimeCondition = THOST_FTDC_TC_GFD;
+        input.VolumeCondition = THOST_FTDC_VC_AV;
         input.MinVolume = 1;
-        input.ContingentCondition = THOST_FTDC_CC_Immediately as i8;
-        input.ForceCloseReason = THOST_FTDC_FCC_NotForceClose as i8;
+        input.ContingentCondition = THOST_FTDC_CC_Immediately;
+        input.ForceCloseReason = THOST_FTDC_FCC_NotForceClose;
         input.IsAutoSuspend = 0;
         input.UserForceClose = 0;
         input.OrderRef.assign_from_str(&format!("{order_ref}"));
@@ -411,7 +411,7 @@ pub async fn query(ctp_account: &CtpAccountConfig) {
                 let order_ref = order.OrderRef.to_string();
                 let instrument_id = order.InstrumentID.to_string();
 
-                let order_status = match order.OrderStatus as u8 {
+                let order_status = match order.OrderStatus {
                     THOST_FTDC_OST_AllTraded => "全部成交",
                     THOST_FTDC_OST_PartTradedQueueing => "部分成交还在队列中",
                     THOST_FTDC_OST_PartTradedNotQueueing => "部分成交不在队列中",
